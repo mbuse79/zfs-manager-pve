@@ -22,6 +22,7 @@ DE={
  'update-check':'Stabile ZFSM-Updates suchen (keine automatische Installation)',
  'update':'Update-Status, Pruefung und bestaetigte Installation',
  'capacity':'Pool-Kapazität, Snapshot-Verbrauch und Aufbewahrungsübersicht (nur lesend)',
+ 'guest-rules':'Gespeicherte Gast-Ausschlüsse prüfen (nur Status)',
  'emergency':'Warnstufen, Notfallvorschau und geschuetzte Snapshot-Bereinigung',
  'inventory':'Bestehende AutoSnap- und ZFS-Dienste sicher erkennen (nur lesend)',
  'autosnap':'Doppelte AutoSnap-Zeitpläne interaktiv bereinigen und sichern',
@@ -43,6 +44,7 @@ EN={
  'update-check':'Check stable ZFSM releases (never auto-install)',
  'update':'Update status, checks and confirmed installation',
  'capacity':'Read-only pool capacity, snapshot usage and retention audit',
+ 'guest-rules':'Inspect saved guest exclusions (status only)',
  'emergency':'Capacity alerts, emergency preview and guarded cleanup',
  'inventory':'Read-only audit of existing AutoSnap and ZFS services',
  'autosnap':'Interactively resolve duplicate AutoSnap cron jobs with backup',
@@ -53,7 +55,7 @@ EN={
  'restore_note':'Automatic restore of old Proxmox files is blocked. Verify the backup and PVE version.',
  'error':'ERROR',
 }
-HELP_COMMANDS=('help','status','version','check','repair','backup','backups','restore','logs','services','update-check','update','capacity','emergency','inventory','autosnap','cluster')
+HELP_COMMANDS=('help','status','version','check','repair','backup','backups','restore','logs','services','update-check','update','capacity','emergency','inventory','autosnap','cluster','guest-rules')
 
 def language(requested=None):
     raw=(requested or os.environ.get('LC_ALL') or os.environ.get('LC_MESSAGES') or os.environ.get('LANG') or 'en').lower()
@@ -86,6 +88,16 @@ def main(argv=None):
             return cluster_main(argv[1:] if len(argv)>1 else ['--help'], lang=selected)
         except Exception as exc:
             print(str(exc), file=sys.stderr)
+            return 1
+    if argv and argv[0]=='guest-rules':
+        from zfsm_guest_rules import main as rules_main
+        try:
+            if argv[1:] not in ([],['status']):
+                raise ValueError('Use zfsm guest-rules status; save requires the confirmed API preview')
+            rules_main(['status'])
+            return 0
+        except Exception as exc:
+            print(str(exc),file=sys.stderr)
             return 1
     if argv and argv[0]=='autosnap':
         from zfsm_autosnap_resolve import main as autosnap_main
@@ -155,8 +167,8 @@ def main(argv=None):
     if args.command in ('logs','services'):
         if args.command=='logs':
             return run(['journalctl','-u','pve-zfs-manager-reconcile.service','-n','35','--no-pager'])
-        units=('pve-zfs-manager-reconcile.path','pve-zfs-manager-reconcile.timer','pve-zfs-manager-update-check.timer')
-        labels=('Dateiwächter','Automatischer Timer','Update-Pruefung') if t is DE else ('File watcher','Automatic timer','Update check')
+        units=('pve-zfs-manager-reconcile.path','pve-zfs-manager-reconcile.timer','pve-zfs-manager-update-check.timer','pve-zfs-manager-guest-rules.timer')
+        labels=('Dateiwächter','Automatischer Timer','Update-Pruefung','Gast-Ausschlüsse') if t is DE else ('File watcher','Automatic timer','Update check','Guest exclusions')
         good=True
         for label,unit in zip(labels,units):
             active=subprocess.run(['systemctl','is-active',unit],capture_output=True,text=True,check=False).stdout.strip()

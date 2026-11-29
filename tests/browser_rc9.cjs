@@ -97,7 +97,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
      let data;
      if(preview){
       if(opts.method!=='GET')throw Error('Preview mutated');
-      data={token:'fixture-token',targets:disks.map(g=>({dataset:g.dataset,snapshot:'fixture-snap',previous:'fixture property state'}))};
+      data={persistent:!deleting&&opts.params.guest==='vm'?{supported:true}:null,token:'fixture-token',targets:disks.map(g=>({dataset:g.dataset,snapshot:'fixture-snap',previous:'fixture property state'}))};
      }else{
       if(opts.method!=='POST'||opts.params.token!=='fixture-token'||opts.params.critical_ack!==1)throw Error('Unconfirmed guest action');
       if(opts.params.confirm!==(deleting?'GUEST-DELETE-ALL':'GUEST-AUTOSNAP')+':'+opts.params.guest+':'+opts.params.vmid)throw Error('Wrong confirmation');
@@ -277,6 +277,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
       button.handler(button);
       await wait(()=>Ext.ComponentQuery.query('window').some(w=>w.down('#ack')));
       const win=Ext.ComponentQuery.query('window').find(w=>w.down('#ack'));
+      if(kind==='vm'&&action==='autosnap'&&!win.getEl().dom.textContent.includes('30')&&!win.getEl().dom.textContent.includes('removed')&&!win.getEl().dom.textContent.includes('entfernt'))throw Error('Persistent exclusion notice missing');
       const execute=win.getDockedItems('toolbar[dock="bottom"]')[0].items.last();
       execute.handler();
       if(calls.filter(c=>c.method==='POST').length!==before)throw Error('Unchecked action wrote');
@@ -288,6 +289,20 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
      }
     }
     if(confirms!==6)throw Error('Second confirmations missing');
+    // Existing excluded disks can opt in without an intervening enable write.
+    const existing=getGuest('vm'),beforePersist=calls.filter(c=>c.method==='POST').length;
+    existing.set('autosnapExcluded',true);p.zfsmGuestWide('autosnap',existing);
+    await wait(()=>Ext.ComponentQuery.query('window').some(w=>w.down('#persist-existing')));
+    let current=Ext.ComponentQuery.query('window').find(w=>w.down('#persist-existing'));
+    const keepExcluded=current.down('#persist-existing');if(keepExcluded.hidden)throw Error('Existing exclusion cannot be persisted');
+    keepExcluded.handler();
+    await wait(()=>Ext.ComponentQuery.query('window').some(w=>w.down('#ack')));
+    current=Ext.ComponentQuery.query('window').find(w=>w.down('#ack'));
+    if(calls.filter(c=>c.method==='POST').length!==beforePersist)throw Error('Persistence shortcut wrote without confirmation');
+    current.down('#ack').setValue(true);current.getDockedItems('toolbar[dock="bottom"]')[0].items.last().handler();
+    await wait(()=>!p.zfsReadOnly.saving&&!p.zfsReadOnly.refreshing);
+    const persistedWrites=calls.filter(c=>c.method==='POST').slice(beforePersist);
+    if(persistedWrites.length!==1||persistedWrites[0].params.excluded!==1)throw Error('Persistence briefly enabled AutoSnap');
     Ext.Msg.confirm=oldConfirm;
     p.zfsReadOnly.isAdmin=false;
     const count=calls.length;p.zfsmGuestWide('delete-all',getGuest('vm'));

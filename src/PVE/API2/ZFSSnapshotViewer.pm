@@ -1556,10 +1556,32 @@ sub _whole_guest_disks {
 sub _autosnap_properties {
     return ('com.sun:auto-snapshot',map {'com.sun:auto-snapshot:'.$_} qw(frequent hourly daily weekly monthly yearly));
 }
+sub _persistent_guest_rule {
+    my ($operation,$guest,$vmid,$excluded,$token)=@_;
+    die "Invalid rule operation\n" unless $operation =~ /\A(preview|save)\z/; my $op=$1;
+    die "Invalid guest\n" unless $guest =~ /\A(vm|lxc)\z/; my $kind=$1;
+    die "Invalid guest ID\n" unless "$vmid" =~ /\A([1-9][0-9]{1,8})\z/; my $id=$1;
+    die "Invalid exclusion\n" unless "$excluded" =~ /\A([01])\z/; my $off=$1;
+    my @args=($op,'--guest',$kind,'--vmid',$id,'--excluded',$off);
+    if ($op eq 'save') {
+        die "Invalid rule token\n" unless defined($token) && $token =~ /\A([a-f0-9]{64})\z/;
+        push @args,'--token',$1;
+    }
+    local %ENV=(PATH=>'/usr/sbin:/usr/bin:/sbin:/bin',LANG=>'C',PYTHONNOUSERSITE=>'1');
+    my $out=_run_capture('/usr/bin/python3','/usr/lib/pve-zfs-manager/zfsm_guest_rules.py',@args);
+    my $data=decode_json($out);
+    die "Invalid persistent rule result\n" unless ref($data) eq 'HASH';
+    die "Invalid saved rule result\n" if $op eq 'save' && !$data->{saved};
+    die "Invalid persistent rule preview\n" if $op eq 'preview' && $data->{supported}
+        && (!defined($data->{token}) || $data->{token} !~ /\A[a-f0-9]{64}\z/);
+    return $data;
+}
 sub _guest_autosnap_plan {
     my ($guest,$vmid,$excluded)=@_;
     die "Ungueltige AutoSnap-Auswahl\n" unless defined($excluded) && "$excluded" =~ /\A[01]\z/;
     my ($disks,$fingerprint)=_whole_guest_disks($guest,$vmid,0);
+    my $persistent=_persistent_guest_rule('preview',$guest,$vmid,$excluded);
+    $persistent=undef unless $persistent->{supported};
     my @targets;
     for my $ds (@$disks) {
         my $state=_run_capture('/usr/sbin/zfs','get','-H','-o','property,value,source',
@@ -1567,8 +1589,8 @@ sub _guest_autosnap_plan {
         push @targets,{dataset=>$ds,previous=>$state};
     }
     return {dataset=>$disks->[0],snapshot=>'AUTOSNAP',guest=>$guest,vmid=>$vmid,
-        excluded=>0+$excluded,targets=>\@targets,non_atomic=>1,
-        token=>sha256_hex(join('|','GUEST-AUTOSNAP',$guest,$vmid,$excluded,$fingerprint,
+        excluded=>0+$excluded,targets=>\@targets,non_atomic=>1,persistent=>$persistent,
+        token=>sha256_hex(join('|','GUEST-AUTOSNAP',$guest,$vmid,$excluded,$fingerprint,($persistent ? $persistent->{token} : ''),
             map {$_->{dataset}.':'.$_->{previous}} @targets))};
 }
 sub _set_guest_autosnap {
@@ -1617,6 +1639,14 @@ sub _guest_wide_apply {
             push @done,$target;
             1;
         } or die "Teilweise Ausfuehrung; abgeschlossen: ".join(',',@done)."; fehlgeschlagen/unklar: $target; Rest nicht gestartet: $@";
+    }
+    if ($action eq 'GUEST-AUTOSNAP' && $plan->{persistent}) {
+        require PVE::Cluster;
+        my $saved;
+        PVE::Cluster::cfs_lock_domain('zfsm-guest-exclusions',10,sub {
+            $saved=_persistent_guest_rule('save',$p->{guest},$p->{vmid},$p->{excluded},$plan->{persistent}->{token});
+        });
+        die "Dataset changes completed, persistent rule not confirmed; inspect before retry: $@\n" if $@ || !$saved;
     }
     return {finished=>\@done,non_atomic=>1};
 }

@@ -45,6 +45,10 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
             'The preview is valid for five minutes. Existing settings are retained.': 'Die Vorschau gilt fünf Minuten. Bestehende Einstellungen bleiben erhalten.',
             'Closing this window does not stop an update job.': 'Das Schließen dieses Fensters stoppt keinen Updateauftrag.',
             'Update failed': 'Update fehlgeschlagen',
+            'Keep excluded permanently': 'Dauerhaft ausgeschlossen lassen',
+            'This changes all six AutoSnap intervals on the current ZFS disks. Manual snapshots and existing snapshots are retained.': 'Dies ändert alle sechs AutoSnap-Intervalle auf den aktuellen ZFS-Datenträgern. Manuelle und vorhandene Snapshots bleiben erhalten.',
+            'Persistent guest exclusion: new or moved ZFS disks are checked every 30 seconds. A snapshot may run before reconciliation.': 'Dauerhafter Gast-Ausschluss: Neue oder verschobene ZFS-Datenträger werden alle 30 Sekunden geprüft. Vor dem Abgleich kann noch ein Snapshot entstehen.',
+            'The persistent exclusion is removed. Existing dataset settings are explicitly enabled.': 'Der dauerhafte Ausschluss wird entfernt. Die vorhandenen Dataset-Einstellungen werden ausdrücklich eingeschaltet.',
             'Update installed. Reload the browser with Ctrl+F5.': 'Update installiert. Browser mit Strg+F5 neu laden.',
             'Inspect the task log before retrying.': 'Vor einem erneuten Versuch das Aufgabenprotokoll prüfen.',
             'Update check unavailable': 'Updateprüfung nicht verfügbar',
@@ -65,7 +69,7 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
             'Outcome unknown – inspect node': 'Ergebnis unbekannt – Knoten prüfen',
             'Cluster installation': 'Clusterinstallation',
             'Coordinator': 'Steuerknoten',
-            'Select nodes explicitly. Existing settings and schedules stay local.': 'Knoten ausdrücklich auswählen. Bestehende Einstellungen und Zeitpläne bleiben lokal.',
+            'Select nodes explicitly. Node settings and schedules stay local. Saved guest exclusions are shared within this cluster.': 'Knoten ausdrücklich auswählen. Knoteneinstellungen und Zeitpläne bleiben lokal. Gespeicherte Gast-Ausschlüsse gelten clusterweit.',
             'The check stages verified files temporarily; it does not install packages.': 'Die Prüfung legt geprüfte Dateien vorübergehend ab; sie installiert keine Pakete.',
             'Node': 'Knoten',
             'Online': 'Online',
@@ -600,7 +604,7 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                 height:Math.min(760,window.innerHeight-50),layout:{type:'vbox',align:'stretch'},bodyPadding:12,
                 items:[
                     {xtype:'component',margin:'0 0 8 0',html:'<b>'+safeZFSValue(zfsL('Coordinator'))+': '+safeZFSValue(coordinator)+'</b><br>'+
-                        safeZFSValue(zfsL('Select nodes explicitly. Existing settings and schedules stay local.'))+'<br>'+
+                        safeZFSValue(zfsL('Select nodes explicitly. Node settings and schedules stay local. Saved guest exclusions are shared within this cluster.'))+'<br>'+
                         safeZFSValue(zfsL('The check stages verified files temporarily; it does not install packages.'))+'<br>'+
                         safeZFSValue(zfsL('Cluster installation uses existing root SSH trust and requires root@pam.'))},
                     {xtype:'grid',itemId:'cluster-nodes',height:170,store:store,
@@ -1492,9 +1496,11 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                         view.zfsmBatchGuest={};view.zfsmBatchDataset={};
                         view.zfsmGuestWide=function(action,rec){
                             if(!rec || rec.get('kind')!=='guest' || !view.zfsReadOnly.isAdmin || view.zfsReadOnly.saving)return;
-                            var deleting=action==='delete-all',title=zfsL(deleting?'Delete all snapshots':rec.get('autosnapExcluded')?'Enable AutoSnap':'Exclude AutoSnap');
+                            var forceExclude=action==='exclude-permanently';
+                            if(forceExclude)action='autosnap';
+                            var deleting=action==='delete-all',title=zfsL(deleting?'Delete all snapshots':!forceExclude&&rec.get('autosnapExcluded')?'Enable AutoSnap':'Exclude AutoSnap');
                             var params={guest:rec.get('guestType'),vmid:rec.get('guestId')};
-                            if(!deleting)params.excluded=rec.get('autosnapExcluded')?0:1;
+                            if(!deleting)params.excluded=forceExclude?1:rec.get('autosnapExcluded')?0:1;
                             var base='/nodes/'+encodeURIComponent(nodename)+'/zfsmanager-ro/guest-'+action;
                             Proxmox.Utils.API2Request({url:base+'-preview',method:'GET',params:params,success:function(r){
                                 var plan=r&&r.result&&r.result.data;
@@ -1504,12 +1510,14 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                                     layout:{type:'vbox',align:'stretch'},items:[
                                         {xtype:'component',html:'<b>'+safe(rec.get('label'))+'</b><p>'+zfsL(deleting?
                                             'All snapshots of this guest will be permanently deleted.':
-                                            'This changes AutoSnap on all currently configured ZFS disks, including all six intervals. Manual snapshots remain available. Existing snapshots are retained. Reapply after adding or moving disks.')+'</p>'+
+                                            (plan.persistent?'This changes all six AutoSnap intervals on the current ZFS disks. Manual snapshots and existing snapshots are retained.':'This changes AutoSnap on all currently configured ZFS disks, including all six intervals. Manual snapshots remain available. Existing snapshots are retained. Reapply after adding or moving disks.'))+'</p>'+
+                                            (!deleting && plan.persistent?'<p><b>'+zfsL(params.excluded?'Persistent guest exclusion: new or moved ZFS disks are checked every 30 seconds. A snapshot may run before reconciliation.':'The persistent exclusion is removed. Existing dataset settings are explicitly enabled.')+'</b></p>':'')+
                                             (!deleting && !params.excluded?'<p>'+zfsL('Enabling explicitly enables all AutoSnap intervals on these disks.')+'</p>':'')+
                                             zfsL('Multiple disks are processed sequentially, not atomically.')},
                                         {xtype:'textarea',readOnly:true,value:detail,height:220,margin:'10 0'},
                                         {xtype:'checkbox',itemId:'ack',boxLabel:zfsL('I have reviewed every affected disk and confirm this action.')}],
                                     buttons:[{text:zfsL('Cancel'),handler:function(){win.close();}},
+                                        {itemId:'persist-existing',text:zfsL('Keep excluded permanently'),hidden:deleting||!!params.excluded||!plan.persistent,handler:function(){win.close();view.zfsmGuestWide('exclude-permanently',rec);}},
                                         {text:zfsL('Execute'),handler:function(){
                                             if(!win.down('#ack').getValue() || view.zfsReadOnly.saving)return;
                                             Ext.Msg.confirm(title,zfsL(deleting?'All snapshots of this guest will be permanently deleted.':'I confirm this action.'),function(choice){

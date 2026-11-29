@@ -10,6 +10,8 @@ BEGIN {
  sub get {return bless {},__PACKAGE__;} sub get_user{return $USER;}
  sub check {die 'permission denied' unless $ALLOWED;return 1;}
  $INC{'PVE/RPCEnvironment.pm'}=1;
+ package PVE::Cluster; sub cfs_lock_domain {my($domain,$timeout,$code)=@_;die 'wrong cluster lock' unless $domain eq 'zfsm-guest-exclusions';$code->();}
+ $INC{'PVE/Cluster.pm'}=1;
 }
 require 'PVE/API2/ZFSSnapshotViewer.pm';
 use JSON::PP qw(encode_json);
@@ -19,6 +21,7 @@ my @ds=($ENV{ZFSM_TEST_DATASET},'tank/data/vm-101-disk-1');
 my ($kind,$id,$running,$protected,$hold,$clone,$bookmark,$failure)=('vm',101,0,0,0,0,0,0);
 my $fingerprint='a'x64;
 my @writes;
+my ($persistent,$rule_token)=(0,"d"x64);my @rule_saves;
 my %snaps=($ds[0]=>[{name=>'manual',created=>1,txg=>1},{name=>'daily',created=>2,txg=>2}],
            $ds[1]=>[{name=>'hourly',created=>3,txg=>3}]);
 my $propstate="com.sun:auto-snapshot\ttrue\tlocal\n";
@@ -46,6 +49,10 @@ sub blocked {my ($code,$pattern)=@_;@writes=();eval {$code->();1} and die 'Expec
  local *PVE::API2::ZFSSnapshotViewer::_run_capture=sub {
      my @a=@_;
      die 'tainted process argument' if grep {tainted($_)} @a;
+     if ($a[0] eq '/usr/bin/python3' && $a[1] eq '/usr/lib/pve-zfs-manager/zfsm_guest_rules.py') {
+         if ($a[2] eq 'save') {push @rule_saves,\@a;return '{"saved":true}';}
+         return encode_json({supported=>$persistent,token=>$rule_token});
+     }
      if ($a[1] eq 'set') {
          die 'tainted set argument' if grep {tainted($_)} @a;
          push @writes,\@a;return '';
@@ -110,6 +117,20 @@ sub blocked {my ($code,$pattern)=@_;@writes=();eval {$code->();1} and die 'Expec
          $running=0;
      }
  }
+ $persistent=1;@writes=();@rule_saves=();
+ my $persist_plan=call('guest-autosnap-preview',{excluded=>1});
+ die 'Persistent preview missing or wrote' unless $persist_plan->{persistent} && !@writes && !@rule_saves;
+ my $persist_params={token=>$persist_plan->{token},confirm=>"GUEST-AUTOSNAP:$kind:$id",critical_ack=>1,excluded=>1};
+ $rule_token='e'x64;
+ blocked(sub {call('guest-autosnap',$persist_params)},qr/geaendert/);
+ $rule_token='d'x64;
+ call('guest-autosnap',$persist_params);
+ die 'Rule not saved after all disk writes' unless @writes==2 && @rule_saves==1;
+ die 'Persistent rule operand invalid' unless $rule_saves[0][3] eq '--guest' && $rule_saves[0][-1] eq $rule_token;
+ # External identity/helper operands remain tainted until narrowly captured.
+ my $tainted_kind=$ENV{ZFSM_TEST_DATASET} =~ /vm/ ? substr($ENV{ZFSM_TEST_DATASET},index($ENV{ZFSM_TEST_DATASET},'vm'),2) : $kind;
+ PVE::API2::ZFSSnapshotViewer::_persistent_guest_rule('preview',$tainted_kind,$id,1);
+ $persistent=0;
  for my $user ('operator@pve','root@pam!token') {
      $PVE::RPCEnvironment::USER=$user;
      for my $route (qw(guest-delete-all-preview guest-delete-all guest-autosnap-preview guest-autosnap)) {
