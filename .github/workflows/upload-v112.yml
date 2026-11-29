@@ -1,0 +1,28 @@
+name: Upload authorized 1.1.2 release assets
+on:
+  push:
+    branches: [release-assets/v1.1.2]
+permissions:
+  contents: write
+concurrency: upload-v112-assets
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify exact release files
+        working-directory: .release-upload
+        run: |
+          echo '3f8a92d2f897d81ff615a048a8aa27cbb592cd977088184ace736dc915117f38  SHA256SUMS' | sha256sum -c -
+          sha256sum -c SHA256SUMS
+      - name: Upload to existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$(gh release view v1.1.2 --json isDraft --jq '.isDraft')" = true
+          test "$(gh release view v1.1.2 --json targetCommitish --jq '.targetCommitish')" = bfea29550e235d4caa255fe967020dc7963eb383
+          gh release upload v1.1.2 .release-upload/*
