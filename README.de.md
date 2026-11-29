@@ -1,9 +1,12 @@
-# BuMaVory ZFS Manager für Proxmox VE — 1.1.1
+# BuMaVory ZFS Manager für Proxmox VE — 1.1.2
 
 Pools, VM-/LXC-Snapshots und Aufbewahrung in der vorhandenen Proxmox-Oberfläche
 auf Port 8006 verwalten. Unabhängiges Community-Projekt.
 
-[English](README.md) · **[Version 1.1.1 herunterladen](https://github.com/mbuse79/zfs-manager-pve/releases/tag/v1.1.1)** · **[Installieren / aktualisieren](docs/INSTALL-1.1.1.md)** · [Clusteranleitung](docs/CLUSTER-INSTALL.md)
+[English](README.md) · **[Version 1.1.2 herunterladen](https://github.com/mbuse79/zfs-manager-pve/releases/tag/v1.1.2)** · **[Installieren / aktualisieren](docs/INSTALL-1.1.2.md)** · [Clusteranleitung](docs/CLUSTER-INSTALL.md)
+
+
+1.1.2 trennt erfolgreiche Installation und kritischen Poolalarm, korrigiert das Update-Erfolgssymbol und ergänzt eine synthetische Strukturprüfung für PVE 9.3.1. [Details](docs/PVE-9.3.md).
 
 [![Regression CI](https://github.com/mbuse79/zfs-manager-pve/actions/workflows/regression.yml/badge.svg)](https://github.com/mbuse79/zfs-manager-pve/actions/workflows/regression.yml)
 
@@ -52,7 +55,7 @@ Rettung, Abbruch während dpkg und parallele reale Steuerknoten bleiben ungeprü
 
 Die **vollständige Release-ZIP** mit geprüftem `bootstrap-1.1.sh` verwenden oder
 entpacken und zunächst `bash install-local.sh --check-only --lang de` ausführen.
-[Anleitung und Prüfsummenprüfung](docs/INSTALL-1.1.1.md).
+[Anleitung und Prüfsummenprüfung](docs/INSTALL-1.1.2.md).
 Eine reine DEB-Installation registriert keine Cluster-Verteilungskopie. Für die
 Clusterfunktion deshalb die vollständige ZIP verwenden. Neuere Paketversionen
 werden nicht absichtlich herabgestuft. Bei Quellarchiven gilt die versionierte
