@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-VERSION = '1.1.1'
+VERSION = '1.1.2'
 HERE = Path(__file__).resolve().parent
 
 def run(argv, **kw):
@@ -169,8 +169,8 @@ def main(argv=None):
         post_install_checks(args.lang)
         from zfsm_cluster_cache import register
         register(HERE)
-        say('Version 1.1.1 installiert. Bestehende Sicherheits- und Bereinigungseinstellungen bleiben erhalten.',
-            'Version 1.1.1 installed. Existing safety and cleanup settings are preserved.')
+        say('Version 1.1.2 installiert. Bestehende Sicherheits- und Bereinigungseinstellungen bleiben erhalten.',
+            'Version 1.1.2 installed. Existing safety and cleanup settings are preserved.')
     return 0
 
 if __name__=='__main__':

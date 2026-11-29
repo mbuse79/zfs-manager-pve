@@ -1,3 +1,10 @@
+## 1.1.2 (29.11.2026)
+
+- Erfolgreiche Installation separat von kritischen Poolalarmen prüfen; Warnung bleibt sichtbar, geprüfte Clusterkopie wird registriert. Echte Integrationsfehler stoppen weiterhin.
+- Normaler `zfsm check` behält Kapazitätsalarm und Fehlercode 2; neuer Installer-Modus `--integration-only` trennt die Prüfungen.
+- Update-Erfolgsmeldung mit Informationssymbol statt Fehlerdarstellung.
+- Synthetische Strukturprüfung für PVE 9.3.1; Gastidentität anhand des Proxmox-Quellcodes dokumentiert. Noch keine dauerhaften Gastregeln.
+
 ## 1.1.1 (24.11.2026)
 
 - AutoSnap je VM/LXC ausschließen oder einschalten; alle Gast-Snapshots nach Vorschau und Bestätigung löschen.

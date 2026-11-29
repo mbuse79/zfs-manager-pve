@@ -1,0 +1,19 @@
+{
+  "version": "1.1.2",
+  "normal_passed": 344,
+  "normal_skipped": 18,
+  "normal_deselected": 5,
+  "fakeroot_passed": 27,
+  "browser_languages": [
+    "de",
+    "en"
+  ],
+  "browser_themes": [
+    "dark",
+    "light"
+  ],
+  "browser_environment": "isolated ExtJS 7 fixtures, not live PVE",
+  "structural_pve93_test": "synthetic existing anchors, not captured real 9.3 GUI",
+  "real_final_pve_installation": false,
+  "critical_pool_live_rollout": false
+}

@@ -1,3 +1,15 @@
+# Version 1.1.2 validation — 29 November 2026
+
+Release of the installation/health separation and update success icon fix.
+PVE 9.3.1 structural coverage uses synthetic existing GUI/API anchors; no captured
+real 9.3 files or developer access to PVE hosts. Operator reported the prior
+ZFSM version survived the host upgrade. Final 1.1.2 live installation, critical
+pool cluster rollout and full update job still require operator verification.
+Automated results: qa/V1.1.2-VALIDATION.json.
+
+---
+Historical validation follows.
+
 # Version 1.1.1 validation — 24 November 2026
 
 Stable release of the test6 functionality with release version identification.
