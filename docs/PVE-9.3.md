@@ -32,7 +32,7 @@ Schreiben verlieren. Restore-/Import-Konflikte werden durch Proxmox behandelt.
 Für dauerhafte AutoSnap-Regeln sind zunächst lesende Erkennung, fehlende und
 mehrdeutige Identitäten, Restore/Klon und gemischte Cluster zu prüfen. Eine ID
 allein erlaubt keine Snapshot-Löschung; aktuelle Gast-/Datenträgerzuordnung,
-Schutzstatus, Vorschau und Fingerprint bleiben erforderlich. Dieser Stand führt
+Schutzstatus, Vorschau und Fingerprint bleiben erforderlich. Die veröffentlichte Version 1.1.2 führt
 noch keine neue persistente Gastregel ein und schreibt keine Gastkonfiguration.
 
 ## Weitere Kandidaten
@@ -46,3 +46,5 @@ Storage-Plugin-Formulare ersetzen keine Knotenpanel-Schnittstelle.
 
 Offizielle Übersicht:
 https://proxmox.com/en/about/company-details/press-releases/proxmox-virtual-environment-9-3
+
+Entwicklungsimplementierung nach 1.1.2: [Dauerhafte Gast-Ausschlüsse](PERSISTENT-GUEST-EXCLUSIONS.md). Noch nicht veröffentlicht oder live geprüft.

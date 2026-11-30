@@ -2,6 +2,8 @@
 
 Available in release 1.1.1 / Verfügbar ab Version 1.1.1.
 
+Development after 1.1.2: [persistent guest exclusions](PERSISTENT-GUEST-EXCLUSIONS.md). Existing release behavior below remains unchanged.
+
 ## Deutsch
 
 Im Tab **VMs / LXC** stehen direkt in jeder Gastzeile zwei zusätzliche Aktionen:

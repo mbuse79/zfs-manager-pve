@@ -1,0 +1,10 @@
+[Unit]
+Description=Check persistent guest exclusions every 30 seconds
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+Unit=pve-zfs-manager-guest-rules.service
+
+[Install]
+WantedBy=timers.target
