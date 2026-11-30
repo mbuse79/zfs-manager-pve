@@ -210,9 +210,15 @@ class Installer:
         state=self.state()
         if not self.registered_state(state) or not self.owned_modules_recognized():
             return False
-        if any(hashlib.sha256(self.read(path)).hexdigest() != state['installed_hashes'][key]
-               for key,path in (('api',self.api),('policy',self.policy))):
-            return False
+        # Exact API payload from the verified public 1.1.1 and 1.1.2 DEBs.
+        # A stale state digest must not hide a byte-identical known release.
+        # No marker-only exemption: local API edits and policy drift still stop.
+        released_api={'a9bd3284e010e993c58bff5853d40fc6b492f509a0dde42ebb50fbcab9f3c544'}
+        for key,path in (('api',self.api),('policy',self.policy)):
+            actual=hashlib.sha256(self.read(path)).hexdigest()
+            if actual != state['installed_hashes'][key].lower():
+                if key != 'api' or actual not in released_api:
+                    return False
         start=gui.index(begin)
         stop=gui.index(end)+len(end)
         reference=gui.index(lookup)

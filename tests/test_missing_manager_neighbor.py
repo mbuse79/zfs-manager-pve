@@ -77,3 +77,33 @@ def test_changed_backend_hash_cannot_authorize_missing_gui_adoption(tmp_path):
     inst,_=fixture(tmp_path)
     inst.api.write_bytes(inst.api.read_bytes()+b'\n# unrelated local changes\n')
     with pytest.raises(InstallError):inst.classify()
+
+
+@pytest.mark.parametrize('modified',[False,True])
+def test_exact_released_api_with_stale_recorded_hash(tmp_path,modified):
+    import gzip,hashlib
+    inst,external=fixture(tmp_path)
+    raw=gzip.decompress((Path(__file__).parent/'fixtures/ZFSSnapshotViewer-1.1.1.pm.gz').read_bytes())
+    assert hashlib.sha256(raw).hexdigest()=='a9bd3284e010e993c58bff5853d40fc6b492f509a0dde42ebb50fbcab9f3c544'
+    if modified:raw+=b'\n# unrecognized modification\n'
+    inst.api.write_bytes(raw)
+    assert inst.state()['installed_hashes']['api']!=hashlib.sha256(raw).hexdigest()
+    if modified:
+        with pytest.raises(InstallError):inst.install()
+        assert inst.gui.read_text()==external and inst.api.read_bytes()==raw
+    else:
+        before=(inst.gui.read_bytes(),inst.api.read_bytes())
+        inst.check()
+        assert before==(inst.gui.read_bytes(),inst.api.read_bytes())
+        inst.install()
+        assert inst.gui.read_text().replace(JS_INSERT,'',1)==external
+        assert inst.api.read_bytes()==inst.expected()[0]
+        inst.status()
+
+
+def test_known_released_api_does_not_allow_policy_drift(tmp_path):
+    import gzip
+    inst,_=fixture(tmp_path)
+    inst.api.write_bytes(gzip.decompress((Path(__file__).parent/'fixtures/ZFSSnapshotViewer-1.1.1.pm.gz').read_bytes()))
+    inst.policy.write_bytes(inst.policy.read_bytes()+b'\n# local policy change\n')
+    with pytest.raises(InstallError):inst.classify()

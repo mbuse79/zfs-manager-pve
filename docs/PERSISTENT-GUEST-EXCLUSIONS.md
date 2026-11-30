@@ -83,6 +83,11 @@ Updated target nodes are required; real pmxcfs/migration validation remains pend
 Wenn ein PVE-Paketwechsel den ZFSM-GUI-Block entfernt hat, aber der separat
 markierte ZRM-Block mit genau einem bekannten reinen Menüverweis verbleibt,
 kann eine registrierte Installation ZFSM erneut einfügen. ZRM bleibt bytegleich.
+Bei veraltetem API-Zustandshash ist ausschließlich die bytegenau bekannte API
+der veröffentlichten Versionen 1.1.1/1.1.2 zusätzlich anerkannt; die Gast-Policy
+muss weiter ihrem Zustandshash entsprechen. Jede API-Abweichung vom bekannten
+Vollhash bleibt gesperrt. Die komprimierte Regression-Fixture enthält genau den
+verifizierten API-Paketinhalt dieser Releases (Projektlizenz AGPL-3.0-only).
 Registrierungs- und Backend-Eigentumsnachweis, eindeutige Blockgrenzen im
 Knotenbereich und Menüstruktur bleiben Pflicht. Zusätzliche oder abweichende
 ZFSM-Fragmente werden weiter abgelehnt; kein pauschales Ersetzen der Proxmox-GUI.
