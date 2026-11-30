@@ -1,6 +1,6 @@
 {
   "development_after": "1.1.2",
-  "normal_passed": 365,
+  "normal_passed": 376,
   "normal_skipped": 19,
   "normal_deselected": 5,
   "fakeroot_passed": 28,
@@ -27,5 +27,6 @@
     "duplicates and registration changes block automatic application",
     "existing exclusions require explicit opt-in"
   ],
-  "delay": "30 seconds after previous reconciliation; snapshot may occur before reconciliation"
+  "delay": "30 seconds after previous reconciliation; snapshot may occur before reconciliation",
+  "missing_manager_neighbor": "Bounded ZRM pure lookup accepted only with registered API/policy hashes; foreign block preserved byte-for-byte"
 }

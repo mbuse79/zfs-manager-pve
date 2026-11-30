@@ -77,3 +77,12 @@ Explicit enabling removes the rule; former disks retain existing properties.
 Missing identity keeps the existing current-disk behavior. Duplicate identities,
 registration changes, unavailable quorum or changed/protected ownership stop writes.
 Updated target nodes are required; real pmxcfs/migration validation remains pending.
+
+## Installer compatibility / Installer-Kompatibilität
+
+Wenn ein PVE-Paketwechsel den ZFSM-GUI-Block entfernt hat, aber der separat
+markierte ZRM-Block mit genau einem bekannten reinen Menüverweis verbleibt,
+kann eine registrierte Installation ZFSM erneut einfügen. ZRM bleibt bytegleich.
+Registrierungs- und Backend-Eigentumsnachweis, eindeutige Blockgrenzen im
+Knotenbereich und Menüstruktur bleiben Pflicht. Zusätzliche oder abweichende
+ZFSM-Fragmente werden weiter abgelehnt; kein pauschales Ersetzen der Proxmox-GUI.
