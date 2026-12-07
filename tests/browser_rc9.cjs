@@ -97,7 +97,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
      let data;
      if(preview){
       if(opts.method!=='GET')throw Error('Preview mutated');
-      data={persistent:!deleting&&opts.params.guest==='vm'?{supported:true}:null,token:'fixture-token',targets:disks.map(g=>({dataset:g.dataset,snapshot:'fixture-snap',previous:'fixture property state'}))};
+      data={persistent:!deleting&&opts.params.guest==='vm'?{supported:true}:null,token:'fixture-token',targets:disks.map(g=>({dataset:g.dataset,drive:g.drive,snapshot:'fixture-snap',previous:'fixture property state'}))};
      }else{
       if(opts.method!=='POST'||opts.params.token!=='fixture-token'||opts.params.critical_ack!==1)throw Error('Unconfirmed guest action');
       if(opts.params.confirm!==(deleting?'GUEST-DELETE-ALL':'GUEST-AUTOSNAP')+':'+opts.params.guest+':'+opts.params.vmid)throw Error('Wrong confirmation');
@@ -277,6 +277,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
       button.handler(button);
       await wait(()=>Ext.ComponentQuery.query('window').some(w=>w.down('#ack')));
       const win=Ext.ComponentQuery.query('window').find(w=>w.down('#ack'));
+      if(action==='autosnap'&&!win.down('textarea').getValue().includes('disk0 – '))throw Error('Guest disk role missing from exclusion preview');
       if(kind==='vm'&&action==='autosnap'&&!win.getEl().dom.textContent.includes('30')&&!win.getEl().dom.textContent.includes('removed')&&!win.getEl().dom.textContent.includes('entfernt'))throw Error('Persistent exclusion notice missing');
       const execute=win.getDockedItems('toolbar[dock="bottom"]')[0].items.last();
       execute.handler();

@@ -1579,19 +1579,20 @@ sub _persistent_guest_rule {
 sub _guest_autosnap_plan {
     my ($guest,$vmid,$excluded)=@_;
     die "Ungueltige AutoSnap-Auswahl\n" unless defined($excluded) && "$excluded" =~ /\A[01]\z/;
-    my ($disks,$fingerprint)=_whole_guest_disks($guest,$vmid,0);
+    my ($disks,$fingerprint,$rows)=_whole_guest_disks($guest,$vmid,0);
+    my %drives=map {$_->{dataset}=>($_->{drive}//'')} @$rows;
     my $persistent=_persistent_guest_rule('preview',$guest,$vmid,$excluded);
     $persistent=undef unless $persistent->{supported};
     my @targets;
     for my $ds (@$disks) {
         my $state=_run_capture('/usr/sbin/zfs','get','-H','-o','property,value,source',
             join(',',_autosnap_properties()),$ds);
-        push @targets,{dataset=>$ds,previous=>$state};
+        push @targets,{dataset=>$ds,drive=>$drives{$ds},previous=>$state};
     }
     return {dataset=>$disks->[0],snapshot=>'AUTOSNAP',guest=>$guest,vmid=>$vmid,
         excluded=>0+$excluded,targets=>\@targets,non_atomic=>1,persistent=>$persistent,
         token=>sha256_hex(join('|','GUEST-AUTOSNAP',$guest,$vmid,$excluded,$fingerprint,($persistent ? $persistent->{token} : ''),
-            map {$_->{dataset}.':'.$_->{previous}} @targets))};
+            map {$_->{dataset}.':'.$_->{drive}.':'.$_->{previous}} @targets))};
 }
 sub _set_guest_autosnap {
     my ($dataset,$excluded)=@_;

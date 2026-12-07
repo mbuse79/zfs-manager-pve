@@ -1,6 +1,6 @@
 {
   "development_after": "1.1.2",
-  "normal_passed": 379,
+  "normal_passed": 382,
   "normal_skipped": 19,
   "normal_deselected": 5,
   "fakeroot_passed": 28,
@@ -28,5 +28,18 @@
     "existing exclusions require explicit opt-in"
   ],
   "delay": "30 seconds after previous reconciliation; snapshot may occur before reconciliation",
-  "missing_manager_neighbor": "Bounded ZRM pure lookup accepted with registered ownership and matching API/policy hashes, or exact verified release API hash a9bd3284e010e993c58bff5853d40fc6b492f509a0dde42ebb50fbcab9f3c544 and matching policy; foreign block preserved byte-for-byte"
+  "missing_manager_neighbor": "Bounded ZRM pure lookup accepted with registered ownership and matching API/policy hashes, or exact verified release API hash a9bd3284e010e993c58bff5853d40fc6b492f509a0dde42ebb50fbcab9f3c544 and matching policy; foreign block preserved byte-for-byte",
+  "guest_firmware_coverage": {
+    "drives": [
+      "scsi0",
+      "scsi1",
+      "efidisk0",
+      "tpmstate0"
+    ],
+    "preview_shows_drive_roles": true,
+    "resolver_unchanged": true,
+    "exclusion_does_not_create_or_delete_snapshots": true,
+    "no_new_cleanup_schedule_or_service": true,
+    "real_vm3000_efi_cause": "pending operator configuration and effective property values"
+  }
 }

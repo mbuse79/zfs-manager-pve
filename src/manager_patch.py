@@ -1505,7 +1505,7 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                             Proxmox.Utils.API2Request({url:base+'-preview',method:'GET',params:params,success:function(r){
                                 var plan=r&&r.result&&r.result.data;
                                 if(!plan || !plan.token || !plan.targets || !plan.targets.length){zfsError('ZFS Manager',zfsL('Preview incomplete.'));return;}
-                                var detail=plan.targets.map(function(t){return t.dataset+(deleting?'@'+t.snapshot:'\n'+t.previous);}).join('\n');
+                                var detail=plan.targets.map(function(t){return (t.drive?t.drive+' – ':'')+t.dataset+(deleting?'@'+t.snapshot:'\n'+t.previous);}).join('\n');
                                 var win=Ext.create('Ext.window.Window',{title:title+' – '+zfsL('Preview'),modal:true,width:680,bodyPadding:12,
                                     layout:{type:'vbox',align:'stretch'},items:[
                                         {xtype:'component',html:'<b>'+safe(rec.get('label'))+'</b><p>'+zfsL(deleting?
