@@ -7,7 +7,10 @@ Development after 1.1.2: [persistent guest exclusions](PERSISTENT-GUEST-EXCLUSIO
 ## Deutsch
 
 Der Gast-Ausschluss umfasst alle aktuell zugeordneten ZFS-Gastdatenträger,
-auch `efidisk0` und `tpmstate0`. Eine EFI-/TPM-Disk benötigt dafür keine eigenen
+auch `efidisk0` und `tpmstate0`. Die Entwicklungsversion erkennt zusätzlich
+`vm-<VMID>-disk-efivars` ausschließlich an einem EFI-Laufwerk derselben VM.
+Direkt durchgereichte physische Datenträger werden nicht als ZFS-Volumes behandelt.
+Eine EFI-/TPM-Disk benötigt dafür keine eigenen
 Snapshots. In der Entwicklungsversion zeigt die Vorschau zusätzlich die
 Laufwerksrolle neben dem Dataset. Entscheidend für den Zustand sind die effektiven
 ZFS-Werte mit ihrer Quelle (`local` oder geerbt); fehlende lokale Werte allein
@@ -63,6 +66,8 @@ nicht still gekürzt. Snapshots sind kein Ersatz für unabhängige Backups.
 
 Guest exclusion includes every currently configured ZFS disk, including EFI and
 TPM state volumes, even when those volumes have no snapshots. The development
+resolver additionally recognizes vm-<VMID>-disk-efivars only on an EFI drive owned
+by that VM. Physical passthrough disks remain outside ZFS volume operations. The development
 preview also shows each drive role. Effective property values and their sources
 matter; absence of local properties alone does not prove inclusion. The bundled
 zfs-auto-snapshot 1.2.4 excludes these datasets from its normal retention targets

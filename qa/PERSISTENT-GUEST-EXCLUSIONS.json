@@ -1,6 +1,6 @@
 {
   "development_after": "1.1.2",
-  "normal_passed": 382,
+  "normal_passed": 393,
   "normal_skipped": 19,
   "normal_deselected": 5,
   "fakeroot_passed": 28,
@@ -20,7 +20,7 @@
   "real_pmxcfs_rule_save_test": false,
   "published": false,
   "invariants": [
-    "existing guest resolver byte-identical",
+    "guest resolver preserves RC8 bytes except audited efivars grammar and EFI-role guard",
     "automatic reconciliation only writes false properties",
     "no snapshot creation or deletion by reconciliation",
     "missing identity uses current-disk behavior",
@@ -37,9 +37,11 @@
       "tpmstate0"
     ],
     "preview_shows_drive_roles": true,
-    "resolver_unchanged": true,
+    "resolver_unchanged": false,
     "exclusion_does_not_create_or_delete_snapshots": true,
     "no_new_cleanup_schedule_or_service": true,
-    "real_vm3000_efi_cause": "pending operator configuration and effective property values"
+    "real_vm3000_efi_cause": "Confirmed numeric-only volume grammar omitted disk-efivars; runtime fix pending operator installation",
+    "resolver_delta": "Accept vm-<VMID>-disk-efivars only on EFI of the same VM; all other historical bytes checked against original digest",
+    "physical_passthrough": "Not a managed ZFS volume; preserved as other_disks"
   }
 }

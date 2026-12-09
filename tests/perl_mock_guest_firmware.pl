@@ -16,6 +16,7 @@ require 'PVE/API2/ZFSSnapshotViewer.pm';
 my $rows=decode_json($ENV{ZFSM_FIRMWARE_ROWS});
 my %by_ds=map {$_->{dataset}=>$_} @$rows;
 my @writes;
+my $expected_roles=decode_json($ENV{ZFSM_EXPECT_ROLES} || '["scsi0","scsi1","efidisk0","tpmstate0"]');
 {
  no warnings 'redefine';
  local *PVE::API2::ZFSSnapshotViewer::_guest_lock=sub {1};
@@ -35,12 +36,12 @@ my @writes;
      die 'Unexpected snapshot or scheduler command';
  };
  my $preview=$PVE::RESTHandler::ROUTES{'guest-autosnap-preview'}{code}->({node=>'fixture',guest=>'vm',vmid=>3000,excluded=>1});
- die 'Preview wrote or missed a drive' unless !@writes && @{$preview->{targets}}==4;
+ die 'Preview wrote or missed a drive' unless !@writes && @{$preview->{targets}}==@$expected_roles;
  my %roles=map {$_->{drive}=>1} @{$preview->{targets}};
- die 'Missing firmware role in preview' unless $roles{efidisk0} && $roles{tpmstate0} && $roles{scsi0} && $roles{scsi1};
+ die 'Missing firmware role in preview' unless encode_json([sort keys %roles]) eq encode_json([sort @$expected_roles]);
  $PVE::RESTHandler::ROUTES{'guest-autosnap'}{code}->({node=>'fixture',guest=>'vm',vmid=>3000,excluded=>1,
      token=>$preview->{token},confirm=>'GUEST-AUTOSNAP:vm:3000',critical_ack=>1});
- die 'Wrong disk count' unless @writes==4;
+ die 'Wrong disk count' unless @writes==@$expected_roles;
  my %actual;
  for my $args (@writes) {
      die 'Missing interval' unless @$args==10;
@@ -48,6 +49,6 @@ my @writes;
      die 'Touched another guest' unless $by_ds{$args->[-1]}{vmid}==3000;
      $actual{$by_ds{$args->[-1]}{drive}}=1;
  }
- die 'Firmware not excluded' unless $actual{efidisk0} && $actual{tpmstate0};
+ die 'Firmware not excluded' unless encode_json([sort keys %actual]) eq encode_json([sort @$expected_roles]);
 }
 print "PASS: main, EFI and TPM disks excluded; no snapshot or schedule writes\n";

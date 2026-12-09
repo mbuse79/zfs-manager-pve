@@ -91,3 +91,10 @@ verifizierten API-Paketinhalt dieser Releases (Projektlizenz AGPL-3.0-only).
 Registrierungs- und Backend-Eigentumsnachweis, eindeutige Blockgrenzen im
 Knotenbereich und Menüstruktur bleiben Pflicht. Zusätzliche oder abweichende
 ZFSM-Fragmente werden weiter abgelehnt; kein pauschales Ersetzen der Proxmox-GUI.
+
+Die Entwicklungserweiterung für `vm-<VMID>-disk-efivars` ist auf die EFI-Rolle
+und dieselbe Gast-ID begrenzt. Der vorher bytegleiche Resolver hat dafür eine
+explizit geprüfte Grammatik-/Rollenerweiterung; alle übrigen historischen Bytes
+werden weiter gegen die unveränderte RC8-Prüfsumme geprüft. Bereits gespeicherte
+Gast-Ausschlüsse können nach dem Update auch die neu erkannte EFI-Disk erfassen.
+Ohne gespeicherte Regel ist weiterhin eine bewusste Gast-Ausschlussaktion nötig.

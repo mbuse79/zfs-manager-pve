@@ -15,8 +15,8 @@ import sys
 
 DATASET = re.compile(r"^[A-Za-z0-9_.:~-]+(?:/[A-Za-z0-9_.:~-]+)*$")
 STORAGE_ID = re.compile(r"^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$")
-DISK = re.compile(r"^(?:vm|subvol)-(\d+)-disk-\d+(?:-[A-Za-z0-9_.-]+)?$")
-VOLUME = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]{0,63}):((?:vm|subvol)-\d+-disk-\d+(?:-[A-Za-z0-9_.-]+)?)$")
+DISK = re.compile(r"^(?:vm|subvol)-(\d+)-disk-(?:\d+(?:-[A-Za-z0-9_.-]+)?|efivars)$")
+VOLUME = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]{0,63}):((?:vm|subvol)-\d+-disk-(?:\d+(?:-[A-Za-z0-9_.-]+)?|efivars))$")
 KEYS_LXC = re.compile(r"^(?:rootfs|mp\d+)$")
 KEYS_VM = re.compile(r"^(?:(?:scsi|virtio|sata|ide|efidisk|tpmstate)\d+)$")
 
@@ -147,6 +147,8 @@ def resolve_all(storage_file=Path('/etc/pve/storage.cfg'),
                 volid = get_volid(value)
                 if volid and volid[0] in pools:
                     store, volume = volid
+                    if volume.endswith('-disk-efivars') and (kind != 'vm' or not key.startswith('efidisk')):
+                        raise PolicyError('EFI-Volume nur an einem EFI-Laufwerk erlaubt')
                     if not DISK.fullmatch(volume) or int(DISK.fullmatch(volume).group(1)) != vmid:
                         raise PolicyError(f'Verdaechtige Laufwerkszuordnung bei Gast {vmid}')
                     if (kind == 'vm' and not volume.startswith('vm-')) or (kind == 'lxc' and not volume.startswith('subvol-')):
