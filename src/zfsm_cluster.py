@@ -24,7 +24,7 @@ import time
 import zfsm_cluster_remote as remote
 
 STATE = Path('/var/lib/pve-zfs-manager/cluster')
-RELEASE = {'version': '1.2.0~rc3', 'cache': True}
+RELEASE = {'version': '1.2.0~rc4', 'cache': True}
 
 
 class ClusterError(Exception):
@@ -103,7 +103,8 @@ def ssh_command(node):
     # Let Proxmox resolve the cluster address and its per-node known_hosts file.
     # Strict host-key checking is explicit even on PVE versions that fall back
     # to the system known_hosts configuration. No trust material is created.
-    code = ('PVE::Cluster::cfs_update(1); '
+    code = ('use PVE::DataCenterConfig; '
+            'PVE::Cluster::cfs_update(1); '
             'my $members = PVE::Cluster::get_members(); '
             'my $member = ref($members) eq "HASH" ? $members->{$ARGV[0]} : undef; '
             'die "No cluster member address; DNS fallback refused\\n" '
@@ -380,8 +381,8 @@ def main(argv=None, lang='de'):
         try:
             RELEASE, _ = load()
         except FileNotFoundError as exc:
-            raise ClusterError('Version 1.2.0~rc3 cluster bundle missing. Install using the full verified ZIP. / '
-                               'Clusterpaket für Version 1.2.0~rc3 fehlt. Mit der vollständigen geprüften ZIP installieren.') from exc
+            raise ClusterError('Version 1.2.0~rc4 cluster bundle missing. Install using the full verified ZIP. / '
+                               'Clusterpaket für Version 1.2.0~rc4 fehlt. Mit der vollständigen geprüften ZIP installieren.') from exc
     if args.command == 'status':
         print(json.dumps({'release': RELEASE, **inventory()}, ensure_ascii=False))
         return 0

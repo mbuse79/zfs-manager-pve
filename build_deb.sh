@@ -2,7 +2,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # Version 1.2.0 release candidate build; automatic rollout is approval-gated.
-PACKAGE_VERSION='1.2.0~rc3'
+PACKAGE_VERSION='1.2.0~rc4'
 PACKAGE_FILE="pve-zfs-manager_${PACKAGE_VERSION}_all.deb"
 # Passing packaging checks is not a legal provenance/redistribution clearance.
 
@@ -107,7 +107,7 @@ case "$1" in
     python3 /usr/lib/pve-zfs-manager/universal.py uninstall
     ;;
   upgrade)
-    if dpkg --compare-versions "$2" lt '1.2.0~rc3'; then
+    if dpkg --compare-versions "$2" lt '1.2.0~rc4'; then
       python3 -c 'import sys;sys.path.insert(0,"/usr/lib/pve-zfs-manager");import zfsm_scheduler;zfsm_scheduler.unwrap_for_removal()'
     fi
     ;;

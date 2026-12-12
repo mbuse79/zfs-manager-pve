@@ -1,6 +1,10 @@
 ## 1.1.2 (29.11.2026)
 
-## 1.2.0~rc3 — cluster control candidate
+## 1.2.0~rc4 — cluster control candidate
+
+- Load `PVE::DataCenterConfig` before the short-lived SSH helper reads
+  `datacenter.cfg`. Preserve existing trust, numeric membership addresses,
+  explicit strict host-key checking and replication/migration network selection.
 
 - Discover literal Bashclub-Zsync service configuration paths outside `/etc`.
   Verify each unit independently; preserve target namespaces and source chains.
