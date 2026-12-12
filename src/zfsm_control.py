@@ -14,6 +14,7 @@ import select
 import socket
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -98,17 +99,37 @@ PVE::Cluster::cfs_lock_domain('zfsm-'.$ARGV[0],10,sub {
  print "READY\n"; my $reply=<STDIN>; die "lock holder lost\n" unless defined($reply) && $reply eq "DONE\n";
 }); die $@ if $@;'''
     p=subprocess.Popen(['/usr/bin/perl','-e',code,domain],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=ENV)
+    acquired=False
     try:
         ready,_,_=select.select([p.stdout],[],[],timeout+5)
-        if not ready or p.stdout.readline()!='READY\n':raise ControlError('Cluster lock unavailable')
+        if not ready or p.stdout.readline()!='READY\n':
+            detail=p.stderr.read()[-2000:] if p.poll() is not None else 'lock acquisition timed out'
+            raise ControlError('Cluster lock unavailable: '+detail)
+        acquired=True
         yield
-        p.stdin.write('DONE\n');p.stdin.flush();p.stdin.close()
-        p.wait(timeout=5)
-        if p.returncode:raise ControlError('Cluster lock failed: '+p.stderr.read()[-2000:])
     finally:
-        if p.poll() is None:p.kill();p.wait()
+        original_error=sys.exc_info()[1];failure=None
+        # Always let native cfs_lock_domain leave its callback and rmdir its
+        # own lock, including when the protected Python operation raised.
+        try:
+            if not p.stdin.closed:
+                try:
+                    if acquired:p.stdin.write('DONE\n');p.stdin.flush()
+                finally:p.stdin.close()
+        except (BrokenPipeError,OSError) as exc:failure=str(exc)
+        try:p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            failure='native lock holder did not exit after cooperative release'
+            p.terminate()
+            try:p.wait(timeout=3)
+            except subprocess.TimeoutExpired:p.kill();p.wait()
+        detail=p.stderr.read()[-2000:]
+        if p.returncode:failure='Cluster lock failed: '+detail
         for stream in (p.stdout,p.stderr):stream.close()
-        if not p.stdin.closed:p.stdin.close()
+        if failure:
+            if original_error is None:raise ControlError(failure)
+            if not acquired and isinstance(original_error,ControlError):original_error.args=(str(original_error)+"; "+failure,)
+            else:original_error.add_note(failure)
 
 
 def quorum():

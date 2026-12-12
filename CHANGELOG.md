@@ -1,6 +1,10 @@
 ## 1.1.2 (29.11.2026)
 
-## 1.2.0~rc4 — cluster control candidate
+## 1.2.0~rc5 — cluster control candidate
+
+- Release the native pmxcfs lock holder cooperatively on Python exceptions,
+  allowing Proxmox to remove its own lock. Preserve the original body error
+  and expose native acquisition failures. Native lock limits remain active.
 
 - Load `PVE::DataCenterConfig` before the short-lived SSH helper reads
   `datacenter.cfg`. Preserve existing trust, numeric membership addresses,

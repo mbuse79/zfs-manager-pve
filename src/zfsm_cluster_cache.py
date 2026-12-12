@@ -15,7 +15,7 @@ import zipfile
 
 import zfsm_cluster_remote as remote
 
-VERSION = '1.2.0~rc4'
+VERSION = '1.2.0~rc5'
 KEY = '0' * 32
 
 
