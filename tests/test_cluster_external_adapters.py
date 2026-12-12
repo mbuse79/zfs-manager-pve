@@ -28,6 +28,9 @@ def test_zrm_preview4_schema_scopes_without_exporting_guest_configuration(tmp_pa
     with pytest.raises(ctl.ControlError,match='overlap'):native.check(DS,'snapshot',ev,'zfs-auto-snap_daily-test')
     ev['native_jobs']=[]
     assert native.check(DS,'snapshot',ev,'zfs-auto-snap_daily-test')['role']=='active'
+    assert native.check(DS,'prune',ev,'zfs-auto-snap_daily-test')['role']=='active'
+    with pytest.raises(ctl.ControlError,match='chain protected'):native.check(DS,'rollback',ev,'zfs-auto-snap_daily-test')
+    ev['external_adapter']['scopes'].append({'kind':'source','dataset':DS,'product':'bashclub-zsync'})
     with pytest.raises(ctl.ControlError,match='chain protected'):native.check(DS,'prune',ev,'zfs-auto-snap_daily-test')
 
 

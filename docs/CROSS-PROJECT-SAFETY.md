@@ -28,3 +28,9 @@ never removes a Bashclub bookmark, releases its holds or rewrites its jobs.
 Native PVE replication status uses the pure config/state readers. In particular,
 `PVE::ReplicationState::job_status` and the corresponding status route can reconcile
 `replication.cfg`; they are not used by ZFSM's read-only inventory.
+
+ZFS RM uses separate job/set snapshot labels. With its management lock held,
+unrelated ZFSM automatic labels may be pruned after the usual metadata/hold/clone
+checks; RM labels and source rollback stay protected. Generic Bashclub source
+chains remain protected because their remote snapshot filters can include the
+same daily/hourly labels as ZFSM.

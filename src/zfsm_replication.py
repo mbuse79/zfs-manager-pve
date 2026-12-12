@@ -173,7 +173,13 @@ def check(dataset,action,ev,snapshot=None,allow_passive_exclude=False):
     import zfsm_external
     overlap=zfsm_external.selected(dataset,ev.get('external_adapter',{}).get('scopes',[]),'source')
     if overlap and any(j['vmid']==role.get('vmid') for j in ev['native_jobs']):raise ControlError('Native/external replication overlap: review required')
-    if overlap and action in ('delete','rollback','prune'):raise ControlError('External replication source chain protected')
+    if overlap and action in ('delete','rollback','prune'):
+        # Verified ZFS RM definitions use their own zrm job/set labels. Its
+        # management lock plus per-snapshot holds/bookmarks protect that chain;
+        # unrelated ZFSM AutoSnap labels may retain normally. A generic zsync
+        # source can replicate daily/hourly labels, so its scope stays blocked.
+        independent_auto=bool(snapshot and re.fullmatch(r'zfs-auto-snap_(?:frequent|hourly|daily|weekly|monthly|yearly)-[A-Za-z0-9_.:-]+',snapshot) and all(s['product']=='ZFSMR' for s in overlap))
+        if action=='rollback' or not independent_auto:raise ControlError('External replication source chain protected')
     if ev.get('external_adapter',{}).get('unknown') and action in ('delete','rollback','prune'):raise ControlError('Unresolved external replication scope')
     reasons=busy(ev,role.get('vmid'))
     if reasons:raise ControlError('; '.join(reasons))
