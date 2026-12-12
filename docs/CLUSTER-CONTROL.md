@@ -1,6 +1,6 @@
-# ZFSM 1.2 cluster control (release candidate)
+# ZFSM 1.2.0 cluster control
 
-This candidate extends the native node panel at port 8006. It is not a second
+This release extends the native node panel at port 8006. It is not a second
 portal. Automatic package distribution is **disabled** until a separately pinned
 release key, a signed artifact, an installed test-node validation and an explicit
 approval are present. Installing the DEB alone never approves a cluster target.

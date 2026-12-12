@@ -1,12 +1,12 @@
-# BuMaVory ZFS Manager für Proxmox VE — 1.1.2
+# BuMaVory ZFS Manager für Proxmox VE — 1.2.0
 
 Pools, VM-/LXC-Snapshots und Aufbewahrung in der vorhandenen Proxmox-Oberfläche
 auf Port 8006 verwalten. Unabhängiges Community-Projekt.
 
-[English](README.md) · **[Version 1.1.2 herunterladen](https://github.com/mbuse79/zfs-manager-pve/releases/tag/v1.1.2)** · **[Installieren / aktualisieren](docs/INSTALL-1.1.2.md)** · [Clusteranleitung](docs/CLUSTER-INSTALL.md)
+[English](README.md) · **[Version 1.2.0 herunterladen](https://github.com/mbuse79/zfs-manager-pve/releases/tag/v1.2.0)** · **[Installieren / aktualisieren](docs/INSTALL-1.2.0.md)** · [Clusteranleitung](docs/CLUSTER-INSTALL.md)
 
 
-1.1.2 trennt erfolgreiche Installation und kritischen Poolalarm, korrigiert das Update-Erfolgssymbol und ergänzt eine synthetische Strukturprüfung für PVE 9.3.1. [Details](docs/PVE-9.3.md).
+1.2.0 ergänzt individuelle Aufbewahrung, dauerhafte Gast-Ausschlüsse, signierte und bestätigte Clusterverteilung, Replikationsschutz und Speicherauswertung. Der Betreiber bestätigte den RC5-Funktionsstand auf drei Clusterknoten und bei einer Neuinstallation auf PVE 9.3.1. [Versionshinweise](RELEASE-1.2.0.md).
 
 [![Regression CI](https://github.com/mbuse79/zfs-manager-pve/actions/workflows/regression.yml/badge.svg)](https://github.com/mbuse79/zfs-manager-pve/actions/workflows/regression.yml)
 
@@ -31,31 +31,29 @@ auf Port 8006 verwalten. Unabhängiges Community-Projekt.
 
 Neu in 1.1.1: [AutoSnap-Ausschluss je Gast und alle Gast-Snapshots löschen](docs/GUEST-SNAPSHOT-CONTROLS.md). Außerdem: [tägliche Updateprüfung mit bestätigter Installation](docs/UPDATES.md). Die Dataset-Standardansicht blendet Replikationsbereiche aus; Alle anzeigen zeigt den vollständigen Bestand.
 
-## Version 1.1
+## Clusterverwaltung und Aufbewahrung
 
-Kompakte native Oberfläche mit getrennten CAP-/FRAG-Werten, einklappbaren Details,
-genau zwei Snapshot-Tabs und einer gemeinsamen Aufbewahrungstabelle. GUI und CLI
-auf Deutsch und Englisch.
+Individuelle VM-/LXC-Regeln folgen der nativen Gastidentität; Dataset-Regeln sind
+an Knoten und GUID gebunden. Globale Zahlen bleiben Standardwerte. Das Speichern
+einer Regel bereinigt keine historischen Punkte; dafür gibt es eine eigene
+zeitlich begrenzte Vorschau.
 
-Optionale Clusterinstallation mit bewusster Knotenauswahl, Vorprüfung und fünf
-Minuten gültiger, einmaliger Bestätigung. Die vollständige geprüfte lokale
-Paketkopie wird über die bestehende Proxmox-Root-SSH-Anbindung verteilt.
-Cluster-Mitgliedsadressen werden vorher eingelesen; unbekannte Adressen führen
-zum Abbruch statt zu einem DNS-Fallback. Keine automatische Verteilung,
-Konfigurationssynchronisierung oder Installation beim Clusterbeitritt.
+Automatischer Versionsabgleich benötigt einen separat bestätigten Ed25519-Schlüssel,
+ein signiertes vollständiges Paket, echte Build-/API-/Dienstprüfung und eine
+ausdrückliche Freigabe. Die Verteilung erfolgt nacheinander über bestehendes
+Proxmox-SSH-Vertrauen; Offline-Knoten folgen später. Unklare Ausgänge sperren
+weitere Änderungen bis zur geprüften Wiederaufnahme.
+[Clusterverwaltung](docs/CLUSTER-CONTROL.md) · [Replikationsverträge](docs/CROSS-PROJECT-SAFETY.md).
 
-Der Betreiber bestätigte die reale Clusterinstallation des Fix2-Vorgängers von
-PVE 9.2.26 auf Knoten mit PVE 9.2.26 und 9.2.21. Version 1.1 übernimmt diese
-Funktionalität mit neuer Kennzeichnung und Release-Dokumentation. Automatische
-Regressionen und DE-/EN-Browsertests: [RELEASE-QA.md](RELEASE-QA.md). Das exakte
-1.1-DEB wurde nicht erneut unabhängig auf einem Host installiert. Reale Offline-
-Rettung, Abbruch während dpkg und parallele reale Steuerknoten bleiben ungeprüft.
+Automatisierte und vom Betreiber bestätigte Nachweise mit offenen Hostprüfungen:
+[RELEASE-QA.md](RELEASE-QA.md). Das endgültige stabile Paket ist ein neu
+gekennzeichneter RC5-Build und wurde nicht erneut auf einem Host installiert.
 
 ## Installation und Upgrade
 
-Die **vollständige Release-ZIP** mit geprüftem `bootstrap-1.1.sh` verwenden oder
+Die **vollständige Release-ZIP** mit geprüftem `bootstrap-1.2.0.sh` verwenden oder
 entpacken und zunächst `bash install-local.sh --check-only --lang de` ausführen.
-[Anleitung und Prüfsummenprüfung](docs/INSTALL-1.1.2.md).
+[Anleitung und Prüfsummenprüfung](docs/INSTALL-1.2.0.md).
 Eine reine DEB-Installation registriert keine Cluster-Verteilungskopie. Für die
 Clusterfunktion deshalb die vollständige ZIP verwenden. Neuere Paketversionen
 werden nicht absichtlich herabgestuft. Bei Quellarchiven gilt die versionierte

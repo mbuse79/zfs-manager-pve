@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "candidate_version": "1.2.0~rc5",
+  "candidate_source": "b39a1f0d2d8cd154d3da045a14951ea726c4a25d",
+  "source": "operator logs, sanitized summary",
+  "confirmed": {
+    "three_cluster_members_same_rc5": true,
+    "all_members_healthy_compliant": true,
+    "automatic_target_approved": true,
+    "policy_lease_released_without_error": true,
+    "fresh_manager_install_pve_9_3_1": true,
+    "integration_and_services_passed": true,
+    "controlled_stale_reconcile_lock_recovery": true
+  },
+  "not_confirmed": [
+    "Final stable 1.2.0 binary host installation",
+    "Live HA or migration",
+    "Controlled failed-package rollback",
+    "Complete offline rescue",
+    "Independent testing of every snapshot action"
+  ],
+  "raw_private_logs_published": false
+}

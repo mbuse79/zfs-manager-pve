@@ -54,7 +54,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
    window.Proxmox={defaultLang:lang,NodeName:'fixture-coordinator',UserName:(clusterMode||updateMode||fleetMode)?'root@pam':'observer@pve',Utils:{API2Request(opts){
     calls.push({url:opts.url,method:opts.method,params:opts.params});
     if(fleetMode&&opts.url.endsWith('/control-status')){
-     const data={status:{nodes:[{node:'node-a',reachable:true,version:'1.2.0~rc5',healthy:true,action:'compliant',pools:'rpool 66% ONLINE',error:'<img src=x onerror=alert(1)>'},{node:'node-b',reachable:false,action:'offline'}]},approved:null,rules:{rules:{'vm:fixture':{keep:{frequent:0,hourly:0,daily:3,weekly:0,monthly:0,yearly:0}}}}};
+     const data={status:{nodes:[{node:'node-a',reachable:true,version:'1.2.0',healthy:true,action:'compliant',pools:'rpool 66% ONLINE',error:'<img src=x onerror=alert(1)>'},{node:'node-b',reachable:false,action:'offline'}]},approved:null,rules:{rules:{'vm:fixture':{keep:{frequent:0,hourly:0,daily:3,weekly:0,monthly:0,yearly:0}}}}};
      setTimeout(()=>opts.success({result:{data}}),0);return;
     }
     if(fleetMode&&opts.url.endsWith('/control-action')){

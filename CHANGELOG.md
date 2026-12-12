@@ -1,6 +1,11 @@
 ## 1.1.2 (29.11.2026)
 
-## 1.2.0~rc5 — cluster control candidate
+## 1.2.0 — cluster control and individual retention
+
+- Release identification of operator-confirmed RC5 runtime. New signed public
+  installer and release key, with explicit separate fleet trust/approval.
+- Operator confirmed healthy RC5 convergence on three cluster members and a
+  fresh PVE 9.3.1 manager installation; final stable binary is a versioned rebuild.
 
 - Release the native pmxcfs lock holder cooperatively on Python exceptions,
   allowing Proxmox to remove its own lock. Preserve the original body error

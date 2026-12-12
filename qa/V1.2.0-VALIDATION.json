@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "version": "1.2.0",
+  "runtime_basis": "b39a1f0d2d8cd154d3da045a14951ea726c4a25d",
+  "normal_tests": {
+    "passed": 481,
+    "skipped": 22,
+    "deselected": 5
+  },
+  "fakeroot_tests": {
+    "passed": 31
+  },
+  "browser": {
+    "modes": [
+      "fleet",
+      "guest",
+      "updates",
+      "cluster"
+    ],
+    "themes": [
+      "dark",
+      "light"
+    ],
+    "languages": [
+      "de",
+      "en"
+    ],
+    "scenario_pages_passed": 16,
+    "real_extjs": true,
+    "fleet_de_dark_visually_checked": true
+  },
+  "signed_public_installer_tests": true,
+  "runtime_version_only_comparison_files": 60,
+  "operator_evidence": "V1.2.0-OPERATOR-VALIDATION.json",
+  "final_stable_binary_host_test": false,
+  "developer_host_access": false
+}

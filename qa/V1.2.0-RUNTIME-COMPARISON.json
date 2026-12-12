@@ -1,0 +1,310 @@
+{
+  "candidate": "1.2.0~rc5",
+  "candidate_source": "b39a1f0d2d8cd154d3da045a14951ea726c4a25d",
+  "release": "1.2.0",
+  "normalization": "Exact replacement of release version string only",
+  "runtime_files": [
+    {
+      "path": "src/PVE/API2/ZFSSnapshotViewer.pm",
+      "rc5_sha256": "13caea96669d9c7861926815c04f0cff2e873c2456f3c9633782d9f9004f584f",
+      "release_sha256": "13caea96669d9c7861926815c04f0cff2e873c2456f3c9633782d9f9004f584f"
+    },
+    {
+      "path": "src/PVE/API2/ZFSSnapshotViewer_rc6.pm",
+      "rc5_sha256": "4c4435d5998bbedfe408f2e21b2001f273882ba7c2ddfeb0fa59e86d2032c1f9",
+      "release_sha256": "4c4435d5998bbedfe408f2e21b2001f273882ba7c2ddfeb0fa59e86d2032c1f9"
+    },
+    {
+      "path": "src/PVE/API2/ZFSSnapshotViewer_rc7.pm",
+      "rc5_sha256": "7f122395c70dfa49e566880843774543f50df84ec61c4485d0d19a1c45ffc22c",
+      "release_sha256": "7f122395c70dfa49e566880843774543f50df84ec61c4485d0d19a1c45ffc22c"
+    },
+    {
+      "path": "src/PVE/API2/ZFSSnapshotViewer_rc8r2.pm",
+      "rc5_sha256": "167cd165a19182fb7aeb913b08c12a61c2c4caf8b6367370942f76601082652a",
+      "release_sha256": "167cd165a19182fb7aeb913b08c12a61c2c4caf8b6367370942f76601082652a"
+    },
+    {
+      "path": "src/PVE/API2/ZFSSnapshotViewer_rc9.pm",
+      "rc5_sha256": "cca971d81cf918eda0043677f96cc25c3cd10e4af284ec5b11a545bf57b03036",
+      "release_sha256": "cca971d81cf918eda0043677f96cc25c3cd10e4af284ec5b11a545bf57b03036"
+    },
+    {
+      "path": "src/PVE/API2/ZFSSnapshotViewer_v1_4.pm",
+      "rc5_sha256": "8c8b7f55d180960c2daefde7151cabf852981591d5ef2fcc82232bd4db836d22",
+      "release_sha256": "8c8b7f55d180960c2daefde7151cabf852981591d5ef2fcc82232bd4db836d22"
+    },
+    {
+      "path": "src/PVE/API2/ZFSSnapshotViewer_v1_5.pm",
+      "rc5_sha256": "ac6226908f1f8a643462a0897be8e73b3cd9e6efe84ba8f84663c74b1b288067",
+      "release_sha256": "ac6226908f1f8a643462a0897be8e73b3cd9e6efe84ba8f84663c74b1b288067"
+    },
+    {
+      "path": "src/PVE/API2/ZFSSnapshotViewer_v1_6.pm",
+      "rc5_sha256": "0c9078674df02eccc8118432e37350f6f1dc68e4365fd44b0c4fc3a357dae9a7",
+      "release_sha256": "0c9078674df02eccc8118432e37350f6f1dc68e4365fd44b0c4fc3a357dae9a7"
+    },
+    {
+      "path": "src/adminctl.py",
+      "rc5_sha256": "1ddb9650e4257d8b504f01f9c05c7e8976bf1d92f58de24517e6f7635bffb8ff",
+      "release_sha256": "1ddb9650e4257d8b504f01f9c05c7e8976bf1d92f58de24517e6f7635bffb8ff"
+    },
+    {
+      "path": "src/cli_locale.py",
+      "rc5_sha256": "51c742ddcb1ad4c9965a5eb4e10a00adc6e0414923b11a3a9ddaaadeb00dcdac",
+      "release_sha256": "51c742ddcb1ad4c9965a5eb4e10a00adc6e0414923b11a3a9ddaaadeb00dcdac"
+    },
+    {
+      "path": "src/libexec/guest_policy.py",
+      "rc5_sha256": "0b13fd2dfb966f101e721faf47845e7f818274f7e734683d2b25990842000ecc",
+      "release_sha256": "0b13fd2dfb966f101e721faf47845e7f818274f7e734683d2b25990842000ecc"
+    },
+    {
+      "path": "src/libexec/guest_policy_rc9.py",
+      "rc5_sha256": "ab38d967dd1659c012c982b8112c4ce412368a61ab1753034a9aab95065f041a",
+      "release_sha256": "ab38d967dd1659c012c982b8112c4ce412368a61ab1753034a9aab95065f041a"
+    },
+    {
+      "path": "src/libexec/guest_policy_v1_10.py",
+      "rc5_sha256": "23114b5931720374ea43b10ee6854f529a845979049f9745c64598cba78e5afb",
+      "release_sha256": "23114b5931720374ea43b10ee6854f529a845979049f9745c64598cba78e5afb"
+    },
+    {
+      "path": "src/manager_patch.py",
+      "rc5_sha256": "9ce50b3a7e1521be077c3ca203a1360b5183a244e1f1be3663ae50e78ceb8b61",
+      "release_sha256": "889c8ab2ff47fb6aadc550cbeae5cf20bd2566d433679937f99a24c93ac93217"
+    },
+    {
+      "path": "src/manager_patch_rc5.py",
+      "rc5_sha256": "ccaed1da0f1eefacd7e0369768c9ffa7dbeaec4c5a0120e9f2adf082675e1195",
+      "release_sha256": "ccaed1da0f1eefacd7e0369768c9ffa7dbeaec4c5a0120e9f2adf082675e1195"
+    },
+    {
+      "path": "src/manager_patch_rc6.py",
+      "rc5_sha256": "05e9f40928ae3ff668de580baa1ecbdf9d4ca645a77e24bf1fb03175c579cbed",
+      "release_sha256": "05e9f40928ae3ff668de580baa1ecbdf9d4ca645a77e24bf1fb03175c579cbed"
+    },
+    {
+      "path": "src/manager_patch_rc7.py",
+      "rc5_sha256": "b5b49e980de7dd522e85fa1c26e303850afa530088e9f338a2199a0afdf94a50",
+      "release_sha256": "b5b49e980de7dd522e85fa1c26e303850afa530088e9f338a2199a0afdf94a50"
+    },
+    {
+      "path": "src/manager_patch_rc8.py",
+      "rc5_sha256": "4b023b9b24874d3f37f49a810b45401914b89e01378785324ababc8c5cd09029",
+      "release_sha256": "4b023b9b24874d3f37f49a810b45401914b89e01378785324ababc8c5cd09029"
+    },
+    {
+      "path": "src/manager_patch_rc8r2.py",
+      "rc5_sha256": "3934b26747fe356b7425295a6426b9cd00e436c186f00c31a6674225a6a686ca",
+      "release_sha256": "3934b26747fe356b7425295a6426b9cd00e436c186f00c31a6674225a6a686ca"
+    },
+    {
+      "path": "src/manager_patch_rc9.py",
+      "rc5_sha256": "b4d6af89812caee8fec942b407928d0d1075e5424f1b5efe8ec5c10f3a6a9267",
+      "release_sha256": "b4d6af89812caee8fec942b407928d0d1075e5424f1b5efe8ec5c10f3a6a9267"
+    },
+    {
+      "path": "src/manager_patch_v1_10.py",
+      "rc5_sha256": "b257536275da414472201274b0d59717993312c5908805c8a7c4599dff654509",
+      "release_sha256": "b257536275da414472201274b0d59717993312c5908805c8a7c4599dff654509"
+    },
+    {
+      "path": "src/manager_patch_v1_12.py",
+      "rc5_sha256": "390e4072bfcfa54ceb7fcf277a7696babd910497a89b5f450df303f586912c1d",
+      "release_sha256": "390e4072bfcfa54ceb7fcf277a7696babd910497a89b5f450df303f586912c1d"
+    },
+    {
+      "path": "src/manager_patch_v1_2.py",
+      "rc5_sha256": "429d88b298339b3feecb8122767dfb2ef49e566b246d70aa68e2dce8b1c0c7a1",
+      "release_sha256": "429d88b298339b3feecb8122767dfb2ef49e566b246d70aa68e2dce8b1c0c7a1"
+    },
+    {
+      "path": "src/manager_patch_v1_4.py",
+      "rc5_sha256": "729dd738aa28ad9442440001d4345384448bdd0c052eb0127a460812ef7349e0",
+      "release_sha256": "729dd738aa28ad9442440001d4345384448bdd0c052eb0127a460812ef7349e0"
+    },
+    {
+      "path": "src/manager_patch_v1_5.py",
+      "rc5_sha256": "29f550d0542834d6aab1b9691f502e2774fb13b619cf2ff57c8025de6b569355",
+      "release_sha256": "29f550d0542834d6aab1b9691f502e2774fb13b619cf2ff57c8025de6b569355"
+    },
+    {
+      "path": "src/manager_patch_v1_6.py",
+      "rc5_sha256": "542d05f9aa9aca5501dde9746e54c023a04e81d25ab1ad3d5291a5fca2fa568f",
+      "release_sha256": "542d05f9aa9aca5501dde9746e54c023a04e81d25ab1ad3d5291a5fca2fa568f"
+    },
+    {
+      "path": "src/manager_patch_v1_7.py",
+      "rc5_sha256": "b199d9c8318b62797ec35d6735b0b3a0fe0ea83c1e92f422eb640be4fa6c2bb7",
+      "release_sha256": "b199d9c8318b62797ec35d6735b0b3a0fe0ea83c1e92f422eb640be4fa6c2bb7"
+    },
+    {
+      "path": "src/manager_patch_v1_8.py",
+      "rc5_sha256": "23a543e5f0707f50ada3fd947720b28509c3f9cf16d5a64eb3df0bb1ce06fa27",
+      "release_sha256": "23a543e5f0707f50ada3fd947720b28509c3f9cf16d5a64eb3df0bb1ce06fa27"
+    },
+    {
+      "path": "src/offline_recovery.py",
+      "rc5_sha256": "2d695e7ebf14aea10c114808aa0697c1763ee43af801b2ae48a777f267f052f4",
+      "release_sha256": "2d695e7ebf14aea10c114808aa0697c1763ee43af801b2ae48a777f267f052f4"
+    },
+    {
+      "path": "src/patch_nav.py",
+      "rc5_sha256": "798305ceae21aabb1931db84895fa92365c0bc43227f17cfe697ff3afb6bef7c",
+      "release_sha256": "798305ceae21aabb1931db84895fa92365c0bc43227f17cfe697ff3afb6bef7c"
+    },
+    {
+      "path": "src/pool_discovery.py",
+      "rc5_sha256": "cc01ad3820561592a2d87be641ceb9e4789833997570d97d44753f8032d0af17",
+      "release_sha256": "cc01ad3820561592a2d87be641ceb9e4789833997570d97d44753f8032d0af17"
+    },
+    {
+      "path": "src/previous_patch.py",
+      "rc5_sha256": "452a60ae466d955f148037207d5be8a88513228b014b95f74f46dada5b7f072a",
+      "release_sha256": "452a60ae466d955f148037207d5be8a88513228b014b95f74f46dada5b7f072a"
+    },
+    {
+      "path": "src/universal.py",
+      "rc5_sha256": "11fdeda21b1b9ad91b6d4170c61925ccfe64058878b3b13b16a546e6a4ffdbc4",
+      "release_sha256": "45915e4118f7e433a086bdff581f51fefb7ac8fe710a687a7078f1ce59158a3d"
+    },
+    {
+      "path": "src/zfsm_artifacts.py",
+      "rc5_sha256": "42aad7bb01beeee19c87bec0bdb138a5745460ad7496f929b8b8318d0812482e",
+      "release_sha256": "42aad7bb01beeee19c87bec0bdb138a5745460ad7496f929b8b8318d0812482e"
+    },
+    {
+      "path": "src/zfsm_autosnap_entry.py",
+      "rc5_sha256": "f8111966a891d7d14925dbd3179b3de58ab393bcf30443e4af723fb96be81b39",
+      "release_sha256": "f8111966a891d7d14925dbd3179b3de58ab393bcf30443e4af723fb96be81b39"
+    },
+    {
+      "path": "src/zfsm_autosnap_resolve.py",
+      "rc5_sha256": "50b8aacf4564bc9e304c310938559e183b562077f1a252a4dbab666b8d051b52",
+      "release_sha256": "50b8aacf4564bc9e304c310938559e183b562077f1a252a4dbab666b8d051b52"
+    },
+    {
+      "path": "src/zfsm_backends.py",
+      "rc5_sha256": "1fa00c4f18dd1bf2b6daf5b5dc817fdeb7d1259735cc19863aa82cec7f73de74",
+      "release_sha256": "1fa00c4f18dd1bf2b6daf5b5dc817fdeb7d1259735cc19863aa82cec7f73de74"
+    },
+    {
+      "path": "src/zfsm_capacity.py",
+      "rc5_sha256": "70e75857a45276464f98ba6e9f7448135869348afc0dfd4811c61abedf707467",
+      "release_sha256": "70e75857a45276464f98ba6e9f7448135869348afc0dfd4811c61abedf707467"
+    },
+    {
+      "path": "src/zfsm_cli.py",
+      "rc5_sha256": "1ed78063ce9a5e882789bc5e4f99235204a996f851d1b5a8898347b86b29f977",
+      "release_sha256": "af561a9733b78cde617120bc2f0b53c816d58fb9bb9e329d07df15c0cfa160b0"
+    },
+    {
+      "path": "src/zfsm_cluster.py",
+      "rc5_sha256": "470ec355ca7e3bcfb88e1abad7059e5e2ca47e7df6eeebeb82540398fae3a823",
+      "release_sha256": "aeef7d3c34f91df2e164677d99bbf9f7d839d96e1f03eba7836b905ff9c2cf98"
+    },
+    {
+      "path": "src/zfsm_cluster_cache.py",
+      "rc5_sha256": "c91cf44fc8c60d683b1232456dbdbddf83af8319591c148a1aaa125d256d7c40",
+      "release_sha256": "807c5c96e5dec5a7e204933f942d61f860c14469b2c1b8eccf02dfaf0fc5b8aa"
+    },
+    {
+      "path": "src/zfsm_cluster_metrics.py",
+      "rc5_sha256": "78b9db335a12d2f72d52f4f4496a7e38e6c8e1b505962f96a89a3e9b801299de",
+      "release_sha256": "78b9db335a12d2f72d52f4f4496a7e38e6c8e1b505962f96a89a3e9b801299de"
+    },
+    {
+      "path": "src/zfsm_cluster_remote.py",
+      "rc5_sha256": "eb65b2d04e55708c7d5b1c237f9e47844fbdd71d5f42098ac7c3e66646ffb5a0",
+      "release_sha256": "eb65b2d04e55708c7d5b1c237f9e47844fbdd71d5f42098ac7c3e66646ffb5a0"
+    },
+    {
+      "path": "src/zfsm_control.py",
+      "rc5_sha256": "72943ee98cdc4f32128fc279bbb15369bcc672a55a7be2ab910d3f5d31943c8a",
+      "release_sha256": "72943ee98cdc4f32128fc279bbb15369bcc672a55a7be2ab910d3f5d31943c8a"
+    },
+    {
+      "path": "src/zfsm_control_cli.py",
+      "rc5_sha256": "c7461aa7f01368c3578e9302c913d436ae85a390311689aa7090e0a2b1b09ae7",
+      "release_sha256": "c7461aa7f01368c3578e9302c913d436ae85a390311689aa7090e0a2b1b09ae7"
+    },
+    {
+      "path": "src/zfsm_emergency.py",
+      "rc5_sha256": "92e41764e23f9d5ff03ffe93a5b1690502ca5f0b73f21a87d175df351e22d8db",
+      "release_sha256": "92e41764e23f9d5ff03ffe93a5b1690502ca5f0b73f21a87d175df351e22d8db"
+    },
+    {
+      "path": "src/zfsm_external.py",
+      "rc5_sha256": "37dc96ed3f7f00285077cd10d5d99958818ad59cc2b82aa4e23842afb4056a7d",
+      "release_sha256": "37dc96ed3f7f00285077cd10d5d99958818ad59cc2b82aa4e23842afb4056a7d"
+    },
+    {
+      "path": "src/zfsm_fleet.py",
+      "rc5_sha256": "ac6cce172cd2f59238b603d1476ed26e9f50175bd1f52372ed0fe1005dbbb7c0",
+      "release_sha256": "ac6cce172cd2f59238b603d1476ed26e9f50175bd1f52372ed0fe1005dbbb7c0"
+    },
+    {
+      "path": "src/zfsm_fleet_remote.py",
+      "rc5_sha256": "dd590f1efb530c5eb6e2ea59ef3cd3fb890af43d306e7a3636a01bef59200137",
+      "release_sha256": "dd590f1efb530c5eb6e2ea59ef3cd3fb890af43d306e7a3636a01bef59200137"
+    },
+    {
+      "path": "src/zfsm_guard.py",
+      "rc5_sha256": "3673f93398e88ddb6de714ad64007040658d1a76340051d12a187c30932aa00c",
+      "release_sha256": "3673f93398e88ddb6de714ad64007040658d1a76340051d12a187c30932aa00c"
+    },
+    {
+      "path": "src/zfsm_guest_identity.py",
+      "rc5_sha256": "4c0c0d30ea96c483561d28371d8545cd7f3a50c294fd219dde48026604422d7e",
+      "release_sha256": "4c0c0d30ea96c483561d28371d8545cd7f3a50c294fd219dde48026604422d7e"
+    },
+    {
+      "path": "src/zfsm_guest_rules.py",
+      "rc5_sha256": "562346942d88389b295b5af52e4bbfddb3085d809d2d2ab21d9b5649553d453e",
+      "release_sha256": "562346942d88389b295b5af52e4bbfddb3085d809d2d2ab21d9b5649553d453e"
+    },
+    {
+      "path": "src/zfsm_host_audit.py",
+      "rc5_sha256": "c6e556ba4e59800d88034428cf61b85fcd4057e6b61bd301435466bfbb36bc76",
+      "release_sha256": "c6e556ba4e59800d88034428cf61b85fcd4057e6b61bd301435466bfbb36bc76"
+    },
+    {
+      "path": "src/zfsm_notify.py",
+      "rc5_sha256": "7c514914d33acc2abcbf3713ab3ee046634063d500878c17ed2a7b0f9ada9a3c",
+      "release_sha256": "7c514914d33acc2abcbf3713ab3ee046634063d500878c17ed2a7b0f9ada9a3c"
+    },
+    {
+      "path": "src/zfsm_policies.py",
+      "rc5_sha256": "f8d40385308ee9dc044a21f7ef1f60f56d741bcc8f31b4d45b4187b72f276e95",
+      "release_sha256": "f8d40385308ee9dc044a21f7ef1f60f56d741bcc8f31b4d45b4187b72f276e95"
+    },
+    {
+      "path": "src/zfsm_replication.py",
+      "rc5_sha256": "941931b047d533ab87a482a7df9b4a1904eed15812627b7844bc95579aa50b05",
+      "release_sha256": "941931b047d533ab87a482a7df9b4a1904eed15812627b7844bc95579aa50b05"
+    },
+    {
+      "path": "src/zfsm_safety.py",
+      "rc5_sha256": "a3c3797eb1f7a341ee2ad415225f408d4fb9dbc07086120845c124e7bc90ac4e",
+      "release_sha256": "a3c3797eb1f7a341ee2ad415225f408d4fb9dbc07086120845c124e7bc90ac4e"
+    },
+    {
+      "path": "src/zfsm_scheduler.py",
+      "rc5_sha256": "b05b7de77c188acf3dcf352e4f4018e962909c0f259325bfe21f12dd9bbc5b14",
+      "release_sha256": "b05b7de77c188acf3dcf352e4f4018e962909c0f259325bfe21f12dd9bbc5b14"
+    },
+    {
+      "path": "src/zfsm_tick.py",
+      "rc5_sha256": "7335f14c800365a1a723243976a44b3471c07b45546ba60e4ce80163b0113faa",
+      "release_sha256": "7335f14c800365a1a723243976a44b3471c07b45546ba60e4ce80163b0113faa"
+    },
+    {
+      "path": "src/zfsm_updates.py",
+      "rc5_sha256": "da5b7d7b4201d5058f9d2c9fe32fc7e772dac0ec54d3ad52e274001bd249924a",
+      "release_sha256": "da5b7d7b4201d5058f9d2c9fe32fc7e772dac0ec54d3ad52e274001bd249924a"
+    }
+  ],
+  "systemd_units_identical": true,
+  "driver_version_only": true
+}

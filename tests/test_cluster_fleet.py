@@ -4,7 +4,7 @@ import pytest
 import zfsm_control as ctl
 import zfsm_fleet as fleet
 
-TARGET={'version':'1.2.0~rc5','build_id':'a'*40,'archive_sha256':'b'*64,'deb_sha256':'c'*64,'runtime':{},'validated':True,'schema':1}
+TARGET={'version':'1.2.0','build_id':'a'*40,'archive_sha256':'b'*64,'deb_sha256':'c'*64,'runtime':{},'validated':True,'schema':1}
 
 class Files:
     def __init__(self):self.values={}
@@ -12,7 +12,7 @@ class Files:
     def write(self,name,data):self.values[name]=copy.deepcopy(data)
 
 
-def probe(version='1.2.0~rc5',build='a'*40,drift=None,healthy=True):
+def probe(version='1.2.0',build='a'*40,drift=None,healthy=True):
     return {'reachable':True,'version':version,'build_id':build,'drift':drift or [],'healthy':healthy,'audit':''}
 
 
