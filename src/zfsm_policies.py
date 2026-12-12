@@ -218,6 +218,7 @@ def tick(*,collect=native.evidence,run=ctl.command,files=None,now=None):
                         group_result=create_group(datasets,name,rule['generation'],label,slot,lease=lease,run=run)
                         changed.append({'scope':rule['key'],'action':'snapshot','snapshot':name,**group_result})
                     for ds in datasets:
+                        if native.external_prune_protected(ds,ev):continue
                         for snap in automatic_prune(snapshot_rows(ds,run),rule):
                             safety.execute(['destroy',snap['name']],lease=lease,run=run,managed_policy=rule['generation'])
                             changed.append({'action':'prune-owned','snapshot':snap['name']})

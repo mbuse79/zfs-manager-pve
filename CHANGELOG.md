@@ -1,6 +1,11 @@
 ## 1.1.2 (29.11.2026)
 
-## 1.2.0~rc2 — cluster control candidate
+## 1.2.0~rc3 — cluster control candidate
+
+- Discover literal Bashclub-Zsync service configuration paths outside `/etc`.
+  Verify each unit independently; preserve target namespaces and source chains.
+- Skip protected Zsync sources during automatic pruning so other datasets
+  continue normally. No changes to external services or their configurations.
 
 - Fix production precheck: query active tasks through each online node’s task
   API. The cluster task API does not support `source`. Reject incomplete or

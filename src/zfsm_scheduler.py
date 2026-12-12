@@ -158,6 +158,7 @@ def dispatch(argv):
             keep=dict.fromkeys(policies.LABELS,0);keep[args.label]=args.keep
             rule={**local,'keep':keep}
             for ds in datasets:
+                if native.external_prune_protected(ds,ev):continue
                 for snap in policies.automatic_prune(policies.snapshot_rows(ds),rule):
                     safety.execute(['destroy',snap['name']],lease=lease,managed_policy=local['generation']);deleted.append(snap['name'])
     return {'created':created,'deleted':deleted}

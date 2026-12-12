@@ -105,8 +105,9 @@ def external_overlap(root=Path('/'),runner=command):
         'bashclub-zsync':('etc/zsync','etc/bashclub/zsync','etc/bashclub-zsync','var/lib/bashclub-zsync'),
     }.items():
         if any((root/p).exists() for p in paths):products.append(label)
-    for rel in ('etc/systemd/system','lib/systemd/system','usr/lib/systemd/system'):
-        for p in (root/rel).glob('*.service'):
+    import zfsm_external
+    for folder in zfsm_external.systemd_locations(root):
+        for p in folder.glob('*.service'):
             if re.search(r'(zsync|zfs-replication|zrm-)',p.name,re.I):products.append(p.name)
     return sorted(set(products))
 
@@ -148,7 +149,9 @@ def evidence():
     external['scopes'].extend(zrm['scopes']);external['unknown'].extend(zrm['unknown']);external['zrm']=zrm
     products=external_overlap()
     if zrm['present'] and not zrm['unknown']:products=[p for p in products if not re.search('zrm|zfs-replication',p,re.I)]
-    if external['configurations'] and not external['unknown']:products=[p for p in products if not re.search('zsync',p,re.I)]
+    if external['configurations'] and not external['unknown']:
+        verified=set(external.get('verified_services',[]))
+        products=[p for p in products if p!='bashclub-zsync' and p not in verified]
     return {'node':socket.gethostname().split('.')[0],'cluster':cluster,'resources':resources,
             'configs':rows,'identities':identities,'native_jobs':native_jobs(),'tasks':tasks,'transfers':local_transfers(),
             'datasets':datasets,'external':products,'external_adapter':external,'generated_at':int(time.time())}
@@ -177,6 +180,12 @@ def classify(dataset,ev):
         return {**base,'role':'independent-backup-or-orphan','reason':'remote owner without local native replication target'}
     if GUEST_NAME.match(leaf):return {'role':'unknown-guest','reason':'no authoritative current guest mapping'}
     return {'role':'host-data','guid':ds['guid'],'reason':'not a guest/state/replica volume'}
+
+
+def external_prune_protected(dataset,ev):
+    """Bashclub can select the same hourly/daily labels; never prune its source."""
+    import zfsm_external
+    return bool(ev.get('external_adapter',{}).get('unknown') or any(s['product']=='bashclub-zsync' for s in zfsm_external.selected(dataset,ev.get('external_adapter',{}).get('scopes',[]),'source')))
 
 
 def busy(ev,vmid=None):

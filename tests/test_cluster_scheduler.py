@@ -35,3 +35,29 @@ def test_guarded_cron_rejects_shell_suffix_or_unsupported_options_before_edit():
     assert s.validate_cron_arguments(['--quiet','--label=daily','--keep=10','//'])['--keep']==10
     for tokens in (['--label=daily','--keep=10','//',';','another-command'],['--label=daily','--keep=10','--skip-scrub','//'],['--label=daily','--keep=10','--keep=20','//']):
         with pytest.raises(ctl.ControlError):s.validate_cron_arguments(tokens)
+
+
+def test_global_pruning_skips_zsync_source_and_continues_other_dataset(monkeypatch):
+    from contextlib import contextmanager
+    source='rpool/data/source';other='rpool/data/ordinary';generation='a'*32;deleted=[]
+    ev={'datasets':[{'name':source,'guid':'1'},{'name':other,'guid':'2'}], 'external':[],
+        'external_adapter':{'unknown':[],'scopes':[{'kind':'source','dataset':source,'product':'bashclub-zsync'}]}}
+    class Files:
+        def __init__(self,*args):pass
+        def read(self,*args):return {'enabled':True,'generation':generation,'saved_at':1}
+    class Lease:
+        @contextmanager
+        def hold(self,*args):yield self
+    monkeypatch.setattr(ctl,'Files',Files);monkeypatch.setattr(ctl,'Lease',Lease)
+    monkeypatch.setattr(s.native,'evidence',lambda:ev)
+    monkeypatch.setattr(s.native,'classify',lambda ds,ev:{'role':'host-data'})
+    monkeypatch.setattr(s.policies,'load',lambda:{'defaults':None})
+    monkeypatch.setattr(s.policies,'policy_for',lambda *args:None)
+    monkeypatch.setattr(s.policies,'properties',lambda ds:{k:{'value':'true'} for k in s.safety.PROPS})
+    monkeypatch.setattr(s.policies,'bucket',lambda *args:'slot')
+    monkeypatch.setattr(s.policies,'snapshot_rows',lambda ds:[{'name':ds+'@old','generation':generation,'bucket':'daily:slot'}])
+    monkeypatch.setattr(s.policies,'automatic_prune',lambda rows,rule:rows)
+    monkeypatch.setattr(s.safety,'execute',lambda args,**kw:deleted.append(args))
+    result=s.dispatch(['--label=daily','--keep=1','//'])
+    assert deleted==[['destroy',other+'@old']]
+    assert result=={'created':[],'deleted':[other+'@old']}

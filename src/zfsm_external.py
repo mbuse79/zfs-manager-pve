@@ -43,17 +43,66 @@ def config_values(path):
     return values
 
 
-def discover(datasets,root=Path('/'),run=ctl.command):
-    scopes=[];unknown=[];tags={'bashclub:zsync'};configs=[]
-    location=root/'etc/bashclub'
-    for path in sorted(location.glob('*.conf')):
-        if path.name in ('zsync-checkmk.conf',):continue
-        # Other Bashclub tools may share this directory. Only configurations
-        # mentioning zsync scope keys are read; nothing is ever executed.
+def systemd_locations(root):
+    return [root/p for p in ('etc/systemd/system.control','run/systemd/system.control','run/systemd/transient','run/systemd/generator.early','etc/systemd/system','run/systemd/system','run/systemd/generator','usr/lib/systemd/system','lib/systemd/system','run/systemd/generator.late')]
+
+
+def trusted_program(program):
+    ctl.Files(program.parent).directory();m=program.lstat()
+    if not stat.S_ISREG(m.st_mode) or m.st_uid!=0 or m.st_mode&0o022 or not m.st_mode&0o111:raise ctl.ControlError('Unsafe zsync executable')
+
+
+def service_configs(root):
+    """Only literal direct zsync -c invocations; never execute unit or config.
+
+    Unit overrides, shell wrappers and dynamic arguments require review rather
+    than allowing one known configuration to authorize unrelated services.
+    """
+    units={};paths={};unknown=[]
+    locations=systemd_locations(root)
+    for folder in locations:
+        for path in sorted(folder.glob('*.service')):
+            if 'zsync' in path.name.lower():units.setdefault(path.name,path)
+    if len(units)>100:raise ctl.ControlError('Zsync service inventory limit')
+    for name,path in units.items():
         try:
-            if not re.search(r'^\s*(?:target|tag)\s*=',bounded_config(path),re.M):continue
-            values=config_values(path);tags.add(values.get('tag','bashclub:zsync'))
-            configs.append(path.name);scopes.append({'kind':'target','dataset':values['target'],'product':'bashclub-zsync','configuration':path.name})
+            dropins=[name+'.d','service.d']+[part+'-.service.d' for part in ['-'.join(name.removesuffix('.service').split('-')[:i]) for i in range(1,len(name.removesuffix('.service').split('-')))]]
+            if any(list((folder/dropin).glob('*.conf')) for folder in locations for dropin in dropins):raise ctl.ControlError('Zsync unit overrides require review')
+            raw=bounded_config(path);section=None;commands=[]
+            for line in raw.splitlines():
+                line=line.strip()
+                if not line or line.startswith(('#',';')):continue
+                if line.startswith('['):section=line;continue
+                if section=='[Service]' and line.startswith('Exec'):
+                    if not line.startswith('ExecStart='):raise ctl.ControlError('Additional zsync service commands require review')
+                    commands.append(line[len('ExecStart='):])
+                if section=='[Service]' and not line.startswith(('ExecStart=','Type=oneshot','TimeoutStartSec=','Nice=')):raise ctl.ControlError('Zsync execution environment requires review')
+            if len(commands)!=1 or re.search(r'[$`%\\\x00-\x1f]',commands[0]):raise ctl.ControlError('Dynamic/ambiguous zsync service')
+            args=shlex.split(commands[0])
+            if len(args)!=3 or not args[0].startswith('/') or Path(args[0]).name not in ('bashclub-zsync','zsync') or args[1]!='-c':raise ctl.ControlError('Unsupported zsync service invocation')
+            conf=Path(args[2])
+            if not conf.is_absolute() or '..' in conf.parts or conf.as_posix()!=args[2] or conf.suffix!='.conf':raise ctl.ControlError('Invalid zsync service configuration path')
+            # Verify program ownership too, without reading/executing its code.
+            program=root/args[0].lstrip('/')
+            trusted_program(program)
+            paths[name]=root/args[2].lstrip('/')
+        except Exception as exc:unknown.append({'product':'bashclub-zsync','service':name,'reason':str(exc)})
+    return paths,unknown
+
+
+def discover(datasets,root=Path('/'),run=ctl.command):
+    scopes=[];tags={'bashclub:zsync'};configs=[];verified=[]
+    services,unknown=service_configs(root)
+    candidates={p:[] for p in sorted((root/'etc/bashclub').glob('*.conf')) if p.name!='zsync-checkmk.conf'}
+    for service,path in services.items():candidates.setdefault(path,[]).append(service)
+    if len(candidates)>200:raise ctl.ControlError('Zsync configuration inventory limit')
+    for path,service_names in candidates.items():
+        try:
+            if not service_names and not re.search(r'^\s*(?:target|tag)\s*=',bounded_config(path),re.M):continue
+            values=config_values(path)
+            if values.get('source','local')!='local':raise ctl.ControlError('Remote zsync source requires adapter review')
+            tags.add(values.get('tag','bashclub:zsync'));configs.append(path.name);verified.extend(service_names)
+            scopes.append({'kind':'target','dataset':values['target'],'product':'bashclub-zsync','configuration':path.name})
         except Exception as exc:unknown.append({'product':'bashclub-zsync','configuration':path.name,'reason':str(exc)})
     names=[d['name'] for d in datasets]
     for tag in sorted(tags):
@@ -67,7 +116,7 @@ def discover(datasets,root=Path('/'),run=ctl.command):
                 if value not in ('-','false','off','no','0'):
                     scopes.append({'kind':'source','dataset':dataset,'product':'bashclub-zsync','tag':tag})
             if seen!=set(names[start:start+200]):raise ctl.ControlError('Incomplete zsync property inventory')
-    return {'scopes':scopes,'unknown':unknown,'configurations':configs}
+    return {'scopes':scopes,'unknown':unknown,'configurations':configs,'verified_services':sorted(verified)}
 
 
 def selected(dataset,scopes,kind=None):

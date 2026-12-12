@@ -34,3 +34,16 @@ unrelated ZFSM automatic labels may be pruned after the usual metadata/hold/clon
 checks; RM labels and source rollback stay protected. Generic Bashclub source
 chains remain protected because their remote snapshot filters can include the
 same daily/hourly labels as ZFSM.
+
+
+RC3 reads literal `ExecStart=/absolute/bashclub-zsync -c /absolute/file.conf`
+(or `zsync`) from root-owned systemd services, including configurations outside
+`/etc`. Unit precedence is respected. Drop-ins, extra commands, shell wrappers,
+dynamic arguments, remote source modes and execution-environment changes block
+verification. Neither unit nor shell configuration is executed; only scope keys
+are exported. One verified service never authorizes other unverified services.
+Generic Zsync source chains remain protected, including labels selected by its
+`snapshot_filter`; automatic pruning skips those sources and continues for other
+datasets. Replication targets and their descendants cannot become host-data
+snapshot targets. Existing schedules, counts, exclusions and Zsync files are not
+rewritten by this adapter.
