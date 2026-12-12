@@ -10,12 +10,14 @@ import zfsm_cluster as cluster
 def test_real_perl_helper_refreshes_cluster_cache_and_refuses_dns_fallback(tmp_path,monkeypatch,node,expected):
     pve=tmp_path/'PVE'; pve.mkdir()
     (pve/'Cluster.pm').write_text('''package PVE::Cluster;
-our $members = {};
+our $members = {};our $registered=0;
 sub cfs_update { die "strict refresh required" unless $_[0] == 1;
  $members = {'node-a'=>{ip=>'10.23.0.11'},'node-b'=>{ip=>'fd23::12'}}; }
 sub get_members { return $members; }
+sub cfs_read_file { die "unknown datacenter parser" unless $registered;return {}; }
 1;
 ''')
+    (pve/'DataCenterConfig.pm').write_text('package PVE::DataCenterConfig;use PVE::Cluster;$PVE::Cluster::registered=1;1;')
     (pve/'SSHInfo.pm').write_text('''package PVE::SSHInfo;
 use PVE::Cluster;
 sub get_ssh_info { my ($node)=@_; my $m=PVE::Cluster::get_members();

@@ -138,6 +138,8 @@ def test_driver_upgrade_and_fresh_install_exact_archives(tmp_path,monkeypatch,ex
         try:yield
         finally:lock_state['held']=False
     monkeypatch.setattr(driver,'package_lock',isolated_package_lock)
+    from contextlib import nullcontext
+    monkeypatch.setattr(driver,'cluster_mutation',lambda source:nullcontext())
     def run(argv,**kw):
         calls.append(argv)
         if argv[:2]==['dpkg','-i']:

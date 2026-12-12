@@ -1,5 +1,46 @@
 ## 1.1.2 (29.11.2026)
 
+## 1.2.0 — cluster control and individual retention
+
+- Release identification of operator-confirmed RC5 runtime. New signed public
+  installer and release key, with explicit separate fleet trust/approval.
+- Operator confirmed healthy RC5 convergence on three cluster members and a
+  fresh PVE 9.3.1 manager installation; final stable binary is a versioned rebuild.
+
+- Release the native pmxcfs lock holder cooperatively on Python exceptions,
+  allowing Proxmox to remove its own lock. Preserve the original body error
+  and expose native acquisition failures. Native lock limits remain active.
+
+- Load `PVE::DataCenterConfig` before the short-lived SSH helper reads
+  `datacenter.cfg`. Preserve existing trust, numeric membership addresses,
+  explicit strict host-key checking and replication/migration network selection.
+
+- Discover literal Bashclub-Zsync service configuration paths outside `/etc`.
+  Verify each unit independently; preserve target namespaces and source chains.
+- Skip protected Zsync sources during automatic pruning so other datasets
+  continue normally. No changes to external services or their configurations.
+
+- Fix production precheck: query active tasks through each online node’s task
+  API. The cluster task API does not support `source`. Reject incomplete or
+  unavailable task inventories and ignore recently completed tasks.
+- RC1 stopped before package installation or cluster approval on the reported host.
+
+* Add approval-gated, Ed25519-authenticated serial cluster convergence, build and
+  runtime attestation, node join/return handling, verified prior-bundle rollback,
+  quarantine and explicit uncertain-transaction recovery.
+* Add a common native ownership/activity/replication boundary to every online
+  snapshot/property writer, with native config/migration and ZFS RM locks.
+* Add shared guest/dataset retention, no historical deletion on rule save,
+  separate reviewed historical cleanup and guarded existing cron execution.
+* Add cluster metrics (75/85 defaults), native GUI control and CLI/API operations.
+* Preserve existing guest exclusions, global counts, local emergency settings,
+  manual/native replication checkpoints and independent backup targets.
+
+Automatic rollout remains disabled until signed target validation and explicit
+approval. This is a candidate; no production HA/upgrade claim is made. See
+[CLUSTER-CONTROL.md](docs/CLUSTER-CONTROL.md) for migration and validation steps.
+
+
 - Erfolgreiche Installation separat von kritischen Poolalarmen prüfen; Warnung bleibt sichtbar, geprüfte Clusterkopie wird registriert. Echte Integrationsfehler stoppen weiterhin.
 - Normaler `zfsm check` behält Kapazitätsalarm und Fehlercode 2; neuer Installer-Modus `--integration-only` trennt die Prüfungen.
 - Update-Erfolgsmeldung mit Informationssymbol statt Fehlerdarstellung.

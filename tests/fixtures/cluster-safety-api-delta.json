@@ -1,0 +1,33 @@
+{
+  "base_sha256": "d033b0c678e26ec3dcd9eba6487f1f84117e936f1d1614d00cf2e41512f8a972",
+  "changes": [
+    {
+      "before": "    my (@argv) = @_;\n    my ($fh, $output);\n",
+      "after": "    my (@argv) = @_;\n    # Property writes use exactly the same ownership/activity barrier as all\n    # snapshot writers. Read-only calls never create control state.\n    if ($argv[0] eq '/usr/sbin/zfs' && $argv[1] eq 'set') {\n        my @safe;\n        for my $arg (@argv[2..$#argv]) {\n            die \"Invalid guarded property operand\\n\" unless $arg =~ /\\A([A-Za-z0-9_.:\\/=-]+)\\z/;\n            push @safe, $1;\n        }\n        @argv = ('/usr/bin/python3', '-I', '/usr/lib/pve-zfs-manager/zfsm_guard.py', 'exec', '--', 'set', @safe);\n    }\n    if (@argv == 5 && $argv[0] eq '/usr/sbin/zfs' && $argv[1] eq 'destroy' && $argv[2] eq '-n' && $argv[3] eq '-v') {\n        my ($target)=$argv[4]=~/\\A([A-Za-z0-9_.:\\/@%+\\-]+)\\z/;\n        die \"Invalid guarded preview operand\\n\" unless defined($target);\n        @argv=('/usr/bin/python3','-I','/usr/lib/pve-zfs-manager/zfsm_guard.py','dry-run','--',$target);\n    }\n    my ($fh, $output);\n"
+    },
+    {
+      "before": "        local $SIG{ALRM} = sub { die \"Zeitlimit bei Gastpruefung\\n\" };\n        alarm(15);\n        open($fh, '-|', @argv) or die \"Prozessstart fehlgeschlagen\\n\";\n",
+      "after": "        local $SIG{ALRM} = sub { die \"Zeitlimit bei Gastpruefung\\n\" };\n        my $guarded = $argv[0] eq '/usr/bin/python3' && scalar(grep { $_ eq '/usr/lib/pve-zfs-manager/zfsm_guard.py' } @argv);\n        alarm($guarded ? 110 : 15);\n        open($fh, '-|', @argv) or die \"Prozessstart fehlgeschlagen\\n\";\n"
+    },
+    {
+      "before": "        }\n        exec { '/usr/sbin/zfs' } '/usr/sbin/zfs', $verb, @safe;\n        POSIX::_exit(127);\n",
+      "after": "        }\n        exec { '/usr/bin/python3' } '/usr/bin/python3', '-I', '/usr/lib/pve-zfs-manager/zfsm_guard.py', 'exec', '--', $verb, @safe;\n        POSIX::_exit(127);\n"
+    },
+    {
+      "before": "    }\n    my $deadline = time + 20;\n    my $status;\n",
+      "after": "    }\n    my $deadline = time + 110;\n    my $status;\n"
+    },
+    {
+      "before": "    if (!$ok) {close($fh) if defined($fh) && defined(fileno($fh));die $error;}\n    return \\@rows;\n",
+      "after": "    if (!$ok) {close($fh) if defined($fh) && defined(fileno($fh));die $error;}\n    _apply_managed_retention_status(\\@rows);\n    return \\@rows;\n"
+    },
+    {
+      "before": "    }\n    return $rows;\n",
+      "after": "    }\n    _apply_managed_retention_status($rows);\n    return $rows;\n"
+    },
+    {
+      "before": "\n1;\n",
+      "after": "\n\n1;\n"
+    }
+  ]
+}

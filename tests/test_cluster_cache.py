@@ -13,7 +13,7 @@ import zfsm_cluster_remote as remote
 pytestmark = pytest.mark.skipif(os.geteuid() != 0, reason='Root-owned bundle fixture: run separately with fakeroot')
 
 
-@pytest.mark.parametrize('case', ['valid', 'corrupt-cache', 'bad-manifest', 'symlink', 'old-version', 'bad-mode'])
+@pytest.mark.parametrize('case', ['valid', 'corrupt-cache', 'bad-manifest', 'symlink', 'old-version', 'bad-mode', 'nested-lease'])
 def test_verified_distribution_cache(case, monkeypatch):
     # Keep all cache ownership checks under fakeroot. Run the separate read-only
     # DEB metadata reader as the real unprivileged user: this container's tar
@@ -53,7 +53,14 @@ def test_verified_distribution_cache(case, monkeypatch):
                 cache.register(src)
             assert not (td / 'state/bundle' / (cache.KEY + '.json')).exists()
             return
-        meta = cache.register(src)
+        if case=='nested-lease':
+            import time,zfsm_control as control
+            real_files=control.Files;shared=real_files(td/'shared')
+            shared.write('mutation-lease.json',{'id':'a'*32,'status':'held','expires':int(time.time())+1200})
+            monkeypatch.setattr(control,'Files',lambda:shared);monkeypatch.setattr(control,'quorum',lambda:None)
+            monkeypatch.setenv('ZFSM_CLUSTER_LEASE','a'*32)
+            with real_store(td/'state').lock():meta=cache.register(src)
+        else:meta = cache.register(src)
         assert meta['version'] == cache.VERSION
         assert meta['deb_sha256'] == hashlib.sha256(deb.read_bytes()).hexdigest()
         blob = td / 'state/bundle/package.zip'
@@ -61,7 +68,7 @@ def test_verified_distribution_cache(case, monkeypatch):
             blob.write_bytes(b'corrupt')
         elif case == 'bad-mode':
             blob.chmod(0o644)
-        if case != 'valid':
+        if case not in ('valid','nested-lease'):
             with pytest.raises(ValueError):
                 cache.load()
             return

@@ -24,7 +24,7 @@ import time
 import zfsm_cluster_remote as remote
 
 STATE = Path('/var/lib/pve-zfs-manager/cluster')
-RELEASE = {'version': '1.1.2', 'cache': True}
+RELEASE = {'version': '1.2.0', 'cache': True}
 
 
 class ClusterError(Exception):
@@ -103,14 +103,18 @@ def ssh_command(node):
     # Let Proxmox resolve the cluster address and its per-node known_hosts file.
     # Strict host-key checking is explicit even on PVE versions that fall back
     # to the system known_hosts configuration. No trust material is created.
-    code = ('PVE::Cluster::cfs_update(1); '
+    code = ('use PVE::DataCenterConfig; '
+            'PVE::Cluster::cfs_update(1); '
             'my $members = PVE::Cluster::get_members(); '
             'my $member = ref($members) eq "HASH" ? $members->{$ARGV[0]} : undef; '
             'die "No cluster member address; DNS fallback refused\\n" '
             'unless ref($member) eq "HASH" && defined($member->{ip}); '
-            'my $info = PVE::SSHInfo::get_ssh_info($ARGV[0]); '
+            'my $dc = PVE::Cluster::cfs_read_file("datacenter.cfg"); '
+            'my $route = $dc->{replication} // $dc->{migration} // {}; '
+            'my $network = $route->{network}; '
+            'my $info = PVE::SSHInfo::get_ssh_info($ARGV[0], $network); '
             'die "SSH address differs from cluster membership\\n" '
-            'unless $info->{ip} eq $member->{ip}; '
+            'unless defined($network) || $info->{ip} eq $member->{ip}; '
             'print JSON::PP::encode_json(PVE::SSHInfo::ssh_info_to_command($info, '
             '"-T", "-oStrictHostKeyChecking=yes", "-oConnectTimeout=8", '
             '"-oServerAliveInterval=10", "-oServerAliveCountMax=3"));')
@@ -210,12 +214,13 @@ def inspect(node, cluster, probe):
 
 
 class Controller:
-    def __init__(self, store=None, roster=inventory, send=transport, fetch=bundle_bytes, now=time.time):
+    def __init__(self, store=None, roster=inventory, send=transport, fetch=bundle_bytes, now=time.time, lease_factory=None):
         self.store = store or Store()
+        self.lease_factory=lease_factory
         self.roster, self.send, self.fetch, self.now = roster, send, fetch, now
 
     def request(self, probe, lang):
-        return {**RELEASE, 'expected': probe, 'lang': lang}
+        return {**RELEASE, 'expected': probe, 'lang': lang, **({'cluster_lease':os.environ['ZFSM_CLUSTER_LEASE']} if os.environ.get('ZFSM_CLUSTER_LEASE') else {})}
 
     def prepare(self, key, nodes, lang='de'):
         with self.store.lock():
@@ -256,6 +261,23 @@ class Controller:
             return report
 
     def apply(self, key, plan_key):
+        import zfsm_control as control
+        class InstallationStopped(Exception):pass
+        result=None;self._manual_started=False
+        manager=self.lease_factory() if self.lease_factory else control.Lease()
+        try:
+            with manager.hold('deploy') as lease:
+                os.environ['ZFSM_CLUSTER_LEASE']=lease['id']
+                try:result=self._apply(key,plan_key)
+                finally:os.environ.pop('ZFSM_CLUSTER_LEASE',None)
+                if self._manual_started and result['status']=='failed':
+                    manager.phase(lease['id'],'unknown')
+                    raise InstallationStopped(result.get('error','Installation outcome requires review'))
+        except InstallationStopped:
+            return result
+        return result
+
+    def _apply(self, key, plan_key):
         with self.store.lock():
             report = {'kind': 'install', 'status': 'running', 'results': []}
             self.store.write(key, report)
@@ -301,6 +323,7 @@ class Controller:
                         raise ClusterError('Host changed immediately before installation: ' + node)
                     result['status'] = 'installing'
                     self.store.write(key, report)
+                    self._manual_started=True
                     outcome = self.send(node, 'install', self.request(probe, plan['lang']), bundle)
                     result.update(status='installed' if outcome['ok'] else 'failed', log=outcome['log'])
                     self.store.write(key, report)
@@ -358,8 +381,8 @@ def main(argv=None, lang='de'):
         try:
             RELEASE, _ = load()
         except FileNotFoundError as exc:
-            raise ClusterError('Version 1.1.2 cluster bundle missing. Install using the full verified ZIP. / '
-                               'Clusterpaket für Version 1.1.2 fehlt. Mit der vollständigen geprüften ZIP installieren.') from exc
+            raise ClusterError('Version 1.2.0 cluster bundle missing. Install using the full verified ZIP. / '
+                               'Clusterpaket für Version 1.2.0 fehlt. Mit der vollständigen geprüften ZIP installieren.') from exc
     if args.command == 'status':
         print(json.dumps({'release': RELEASE, **inventory()}, ensure_ascii=False))
         return 0

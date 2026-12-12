@@ -1,3 +1,27 @@
+# Version 1.2.0 validation — 12 December 2026
+
+The operator confirmed the RC5 runtime on three cluster members (all healthy,
+compliant, automatic target approved) and a fresh manager installation on PVE
+9.3.1 with kernel 7.0.14-34-pve, integration and all displayed services OK.
+The guarded stale reconcile/native lock recovery also completed. Sanitized
+evidence: qa/V1.2.0-OPERATOR-VALIDATION.json; no private host names/IPs/logs published.
+
+Automated checks: 481 normal tests passed, 22 skipped and 5 deselected; 31
+fakeroot ownership cases passed separately. Four real ExtJS modes passed in
+DE/EN and dark/light (16 scenario pages). The public installer passed real
+Ed25519 positive/negative, checksum, HTTPS and download-only cases.
+See qa/V1.2.0-VALIDATION.json and qa/V1.2.0-RUNTIME-COMPARISON.json.
+
+Stable 1.2.0 changes runtime version identification only relative to the
+confirmed RC5 build. The final package is rebuilt and automated-tested; it has
+not been independently reinstalled on a host. Final source/runtime/DEB checks,
+installer signature tests and counts are recorded in release BUILD-VALIDATION.json.
+Live HA/migration, controlled failed-package rollback and offline rescue remain
+unverified. No developer session accessed or changed operator hosts.
+
+---
+Historical validation follows.
+
 # Version 1.1.2 validation — 29 November 2026
 
 Release of the installation/health separation and update success icon fix.

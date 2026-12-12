@@ -2,7 +2,27 @@
 
 Available in release 1.1.1 / Verfügbar ab Version 1.1.1.
 
+Development after 1.1.2: [persistent guest exclusions](PERSISTENT-GUEST-EXCLUSIONS.md). Existing release behavior below remains unchanged.
+
 ## Deutsch
+
+Der Gast-Ausschluss umfasst alle aktuell zugeordneten ZFS-Gastdatenträger,
+auch `efidisk0` und `tpmstate0`. Die Entwicklungsversion erkennt zusätzlich
+`vm-<VMID>-disk-efivars` ausschließlich an einem EFI-Laufwerk derselben VM.
+Direkt durchgereichte physische Datenträger werden nicht als ZFS-Volumes behandelt.
+Eine EFI-/TPM-Disk benötigt dafür keine eigenen
+Snapshots. In der Entwicklungsversion zeigt die Vorschau zusätzlich die
+Laufwerksrolle neben dem Dataset. Entscheidend für den Zustand sind die effektiven
+ZFS-Werte mit ihrer Quelle (`local` oder geerbt); fehlende lokale Werte allein
+beweisen keinen fehlenden Ausschluss. Nicht-ZFS-Datenträger werden nicht als
+ZFS-Datasets behandelt, ungenutzte Volumes und CD-ROMs nicht pauschal eingeschlossen.
+
+Beim mitgelieferten `zfs-auto-snapshot` 1.2.4 werden ausgeschlossene Datasets auch
+nicht als reguläre Retention-Ziele verarbeitet. Alte Snapshots können deshalb
+stehen bleiben. Ausschließen löst keine nachträgliche Löschung aus. Für bewusstes
+Löschen gelten weiterhin die separate Vorschau und Bestätigung; es wird kein
+zusätzlicher Cronjob oder Cleanup-Dienst angelegt. Bestehende Intervalle,
+Keep-Werte und deaktivierte Zeitpläne bleiben unverändert.
 
 Im Tab **VMs / LXC** stehen direkt in jeder Gastzeile zwei zusätzliche Aktionen:
 
@@ -43,6 +63,18 @@ Rollback. Bestehende Grenzen von maximal 32 zugeordneten ZFS-Datenträgern und
 nicht still gekürzt. Snapshots sind kein Ersatz für unabhängige Backups.
 
 ## English
+
+Guest exclusion includes every currently configured ZFS disk, including EFI and
+TPM state volumes, even when those volumes have no snapshots. The development
+resolver additionally recognizes vm-<VMID>-disk-efivars only on an EFI drive owned
+by that VM. Physical passthrough disks remain outside ZFS volume operations. The development
+preview also shows each drive role. Effective property values and their sources
+matter; absence of local properties alone does not prove inclusion. The bundled
+zfs-auto-snapshot 1.2.4 excludes these datasets from its normal retention targets
+as well, so existing snapshots may remain. Exclusion never starts cleanup.
+No additional cleanup schedule/service is introduced and existing retention stays
+unchanged. Deletion remains a separately previewed and confirmed action.
+
 
 The **VMs / LXC** tab adds guest-row actions to exclude a guest's currently configured
 ZFS disks from AutoSnap, explicitly enable them again, or delete all their snapshots.

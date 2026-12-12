@@ -1,0 +1,10 @@
+[Unit]
+Description=Check guarded guest policies and approved cluster convergence
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+Unit=pve-zfs-manager-guest-rules.service
+
+[Install]
+WantedBy=timers.target

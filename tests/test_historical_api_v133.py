@@ -6,6 +6,8 @@ ROOT=Path(__file__).resolve().parents[1]
 def historical_api_without_v133_topology():
     """Strictly preserve the 1.0.0-32 API excluding the new read-only route."""
     s=(ROOT/'src/PVE/API2/ZFSSnapshotViewer.pm').read_bytes()
+    from cluster_api_audit import before_cluster_safety
+    s=before_cluster_safety(s)
     for label in (b'LOCAL STABLE UPDATES', b'DATASET AUTOSNAP STATUS'):
         first=s.index(b'# BEGIN ZFSM '+label+b'\n')
         end_marker=b'# END ZFSM '+label+b'\n\n'

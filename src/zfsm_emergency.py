@@ -341,6 +341,8 @@ def deletion_lock():
 
 def apply(pool,count,digest,*,runner=command,rescue=False,rescue_system=False):
     """Exact per-target deletion, revalidates frozen plan under process lock."""
+    if rescue and (Path('/usr/bin/pveversion').exists() or Path('/etc/pve/.members').exists()):
+        raise EmergencyError('Rescue-Modus auf einem PVE-Host gesperrt; native Schutzschicht darf nicht umgangen werden')
     with deletion_lock():
         plan=make_plan(pool,count,rescue=rescue,rescue_system=rescue_system)
         if plan['digest']!=digest or not plan['targets']:
@@ -362,7 +364,7 @@ def apply(pool,count,digest,*,runner=command,rescue=False,rescue_system=False):
             if len(siblings)<2 or newest['name']==item:
                 raise EmergencyError('Letzter Snapshot je Art bleibt geschuetzt: '+item)
             guest_name=GUEST.fullmatch(row['dataset'].rsplit('/',1)[-1])
-            if guest_name and rescue:
+            if rescue and (guest_name or re.match(r'^(?:vm|subvol)-[0-9]+-',row['dataset'].rsplit('/',1)[-1])):
                 raise EmergencyError('Gastdatentraeger im Rescue-Modus gesperrt')
             if guest_name:
                 _,current_owners=owned_disks()
@@ -370,7 +372,14 @@ def apply(pool,count,digest,*,runner=command,rescue=False,rescue_system=False):
                 if not owner or owner.get('state')!='stopped' or owner.get('protected') or not owner.get('can_delete'):
                     raise EmergencyError('Gastzustand geaendert, keine Loeschung: '+item)
             # Holds/clones/races are further guarded by native ZFS itself.
-            try:runner(['/usr/sbin/zfs','destroy',item])
+            try:
+                if rescue:
+                    # The offline rescue executable has its own mounted-root
+                    # checks and cannot access a live pmxcfs cluster barrier.
+                    runner(['/usr/sbin/zfs','destroy',item])
+                else:
+                    runner(['/usr/bin/python3','-I','/usr/lib/pve-zfs-manager/zfsm_guard.py',
+                            'exec','--','destroy',item])
             except EmergencyError as exc:
                 raise EmergencyError(f'Teillöschung: {len(deleted)} erledigt; Fehler bei {item}: {exc}') from exc
             deleted.append(item)

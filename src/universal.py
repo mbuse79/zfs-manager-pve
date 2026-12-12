@@ -36,7 +36,7 @@ import manager_patch_rc6
 import previous_patch
 import patch_nav
 
-VERSION = '1.1.2-cluster-installer'
+VERSION = '1.2.0-cluster-installer'
 COMPATIBLE = re.compile(r'^pve-manager/(?:9\.[0-9]+\.[0-9]+)/')
 # SHA256 of stock 9.1.1 files reported by the fresh pvetest2 node on 2026-10-23.
 # Guard against unexpected customizations despite compatible-looking navigation anchors.
@@ -194,6 +194,45 @@ class Installer:
             return None
         return start,stop
 
+    def replication_neighbor_only(self, gui):
+        """Stock manager insertion area plus a preserved, bounded ZRM neighbor.
+
+        A PVE upgrade may remove our whole block but retain ZRM's pure lookup.
+        Do not confuse that one reference with a damaged manager installation.
+        This only permits adding our block; it never strips foreign content.
+        """
+        lookup = "me.items.findIndex(function (item) {return item.itemId === 'zfsmanager-readonly';})"
+        begin='// BEGIN PVE-ZRM-NODE-v1'
+        end='// END PVE-ZRM-NODE-v1'
+        if ('PVE-ZFS-MANAGER' in gui or gui.count('zfsmanager-readonly') != 1
+                or gui.count(lookup) != 1 or gui.count(begin) != 1 or gui.count(end) != 1):
+            return False
+        state=self.state()
+        if not self.registered_state(state) or not self.owned_modules_recognized():
+            return False
+        # Exact API payload from the verified public 1.1.1 and 1.1.2 DEBs.
+        # A stale state digest must not hide a byte-identical known release.
+        # No marker-only exemption: local API edits and policy drift still stop.
+        released_api={'a9bd3284e010e993c58bff5853d40fc6b492f509a0dde42ebb50fbcab9f3c544'}
+        for key,path in (('api',self.api),('policy',self.policy)):
+            actual=hashlib.sha256(self.read(path)).hexdigest()
+            if actual != state['installed_hashes'][key].lower():
+                if key != 'api' or actual not in released_api:
+                    return False
+        start=gui.index(begin)
+        stop=gui.index(end)+len(end)
+        reference=gui.index(lookup)
+        if not(start < reference < reference+len(lookup) <= stop) or stop-start>300_000:
+            return False
+        try:
+            scope_start,scope_stop=patch_nav.source_scope(gui)
+            if not(scope_start<=start<stop<=scope_stop):
+                return False
+            patch_nav.modify(gui)
+        except (RuntimeError,ValueError):
+            return False
+        return True
+
     def classify(self):
         gui=self.read(self.gui).decode('utf-8')
         nodes=self.read(self.nodes).decode('utf-8')
@@ -229,6 +268,8 @@ class Installer:
             gui_state='rc5'
         elif self.owned_gui_drift_span(gui) is not None:
             gui_state='owned-drift'
+        elif self.replication_neighbor_only(gui):
+            gui_state='clean'
         elif 'PVE-ZFS-MANAGER' in gui or 'zfsmanager-readonly' in gui:
             raise InstallError('Unbekannte/ältere GUI-Erweiterung vorhanden; manuelle Migration erforderlich')
         else:
@@ -711,7 +752,16 @@ class Installer:
                     return
         # A mismatch is never silently "accepted"; only known, reversible
         # patch modifications are attempted. Exceptions propagate to journal.
-        self.repair()
+        if self.root==Path('/'):
+            import zfsm_control as control
+            try:
+                with control.Lease().hold('integration-reconcile'), control.integration_lock():
+                    self.repair()
+            except control.ControlError as exc:
+                print('INFO: Cluster mutation busy; integration repair deferred: '+str(exc))
+                return
+        else:
+            self.repair()
         print('PASS: Automatische Integrationskontrolle abgeschlossen')
 
     def uninstall(self):

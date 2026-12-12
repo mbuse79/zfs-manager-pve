@@ -1,4 +1,4 @@
-"""The public quick entry must verify its bootstrap before running it."""
+"""The immutable legacy 1.1.2 quick entry must verify its bootstrap before running it."""
 import io
 from pathlib import Path
 import subprocess
@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 @pytest.mark.parametrize('case',['valid','tampered','http-redirect'])
 def test_pinned_quick_entry(case,monkeypatch):
-    code=(ROOT/'quick-install.sh').read_text().split("<<'PYQUICK'\n",1)[1].rsplit('\nPYQUICK',1)[0]
+    code=(ROOT/'quick-install-1.1.2.sh').read_text().split("<<'PYQUICK'\n",1)[1].rsplit('\nPYQUICK',1)[0]
     ns={'__name__':'test'};exec(compile(code,'quick-install.sh','exec'),ns)
     class Response(io.BytesIO):
         url='https://fixture.example.invalid/bootstrap' if case!='http-redirect' else 'http://fixture.example.invalid/bootstrap'

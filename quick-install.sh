@@ -1,81 +1,64 @@
 #!/usr/bin/env bash
-# BuMaVory ZFS Manager 1.1.2. AGPL-3.0-only for project contributions.
-# Version-pinned complete bundle; source and licenses accompany release v1.1.2.
+# BuMaVory ZFSM 1.2.0. AGPL-3.0-only. Signed complete distribution.
 set -Eeuo pipefail
 exec python3 - "$@" <<'PYQUICK'
-import argparse
-import hashlib
-import os
+import argparse,hashlib,json,os,re,subprocess,sys,tempfile,urllib.request
 from pathlib import Path
-import re
-import subprocess
-import sys
-import tempfile
-import urllib.request
-
-BASE = 'https://github.com/mbuse79/zfs-manager-pve/releases/download/v1.1.2/'
-ZIP_URL = BASE + 'BuMaVory-ZFS-Manager-1.1.2.zip'
-ZIP_SHA = '87d56c34841fcf43f7b3817c4c86e31bb7018e2a0cceb9ec6016de3ca78e6f5f'
-BOOT_URL = BASE + 'bootstrap-1.1.2.sh'
-BOOT_SHA = 'ea2e016f8a2cf0aebe08e44b7243cd102ae92b3774470bd33d573ad06ed7bd05'
+BASE='https://github.com/mbuse79/zfs-manager-pve/releases/download/v1.2.0/'
+ZIP_URL=BASE+'BuMaVory-ZFS-Manager-1.2.0.zip'
+BOOT_URL=BASE+'bootstrap-1.2.0.sh'
+BOOT_SHA='9f76bd0e12803360503c62fea03716797ad3b492343957444089843d98ce2444'
+KEY_PIN='2ec7e347402d02d370d2d6318070a5adfef9d084ea073a57713c82bf3408068f'
 
 
-def download(url, path, digest, limit):
-    h = hashlib.sha256()
-    with urllib.request.urlopen(url, timeout=60) as response:
-        if not response.url.startswith('https://'):
-            raise ValueError('HTTPS redirect required / HTTPS-Weiterleitung erforderlich')
-        with path.open('wb') as f:
-            size = 0
-            while True:
-                data = response.read(1024*1024)
-                if not data:
-                    break
-                size += len(data)
-                if size > limit:
-                    raise ValueError('Download too large / Download zu groß')
-                h.update(data)
-                f.write(data)
-    if h.hexdigest() != digest:
-        raise ValueError('SHA256 mismatch; no execution / SHA256 falsch; keine Ausführung')
+def fetch(url,path,limit):
+    with urllib.request.urlopen(url,timeout=60) as response:
+        if not response.url.startswith('https://'):raise ValueError('HTTPS required / HTTPS erforderlich')
+        raw=response.read(limit+1)
+    if len(raw)>limit:raise ValueError('Download too large / Download zu gross')
+    path.write_bytes(raw);path.chmod(0o600)
+    return raw
+
+
+def release_metadata(root):
+    pub=fetch(BASE+'release.pub',root/'pub',4096)
+    raw=fetch(BASE+'release.json',root/'manifest',2_000_000)
+    signature=fetch(BASE+'release.sig',root/'sig',1024)
+    der=subprocess.check_output(['/usr/bin/openssl','pkey','-pubin','-in',str(root/'pub'),'-outform','DER'])
+    if len(der)!=44 or hashlib.sha256(der).hexdigest()!=KEY_PIN:raise ValueError('Release key mismatch / Falscher Release-Schluessel')
+    if len(signature)!=64:raise ValueError('Invalid signature')
+    subprocess.run(['/usr/bin/openssl','pkeyutl','-verify','-pubin','-inkey',str(root/'pub'),'-rawin','-in',str(root/'manifest'),'-sigfile',str(root/'sig')],check=True)
+    data=json.loads(raw)
+    if data.get('version')!='1.2.0' or data.get('validated') is not True or not re.fullmatch('[a-f0-9]{64}',data.get('archive_sha256','')) or not re.fullmatch('[a-f0-9]{40,64}',data.get('build_id','')):raise ValueError('Unexpected signed release')
+    return data
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='BuMaVory ZFS Manager 1.1.2 — complete verified ZIP / vollständige geprüfte ZIP')
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument('--check-only', action='store_true')
-    group.add_argument('--download-only', action='store_true')
-    parser.add_argument('--lang', choices=('de','en'), default='de')
-    args = parser.parse_args(argv)
-    if os.geteuid() != 0:
-        raise ValueError('Root-Rechte erforderlich / root required')
-    p = subprocess.run(['pveversion'], capture_output=True, text=True, check=True)
-    if not re.match(r'^pve-manager/9\.\d+\.\d+/', p.stdout):
-        raise ValueError('Nur PVE 9.x / PVE 9.x required')
-    if args.download_only:
-        fd, name = tempfile.mkstemp(prefix='BuMaVory-ZFS-Manager-1.1.2-', suffix='.zip')
-        os.close(fd)
-        path = Path(name)
-        try:
-            download(ZIP_URL, path, ZIP_SHA, 100*1024*1024)
-        except Exception:
-            path.unlink(missing_ok=True)
-            raise
-        print(str(path))
-        return 0
-    with tempfile.TemporaryDirectory(prefix='bmv-zfsm-1.1.2-') as td:
-        path = Path(td)/'bootstrap-1.1.2.sh'
-        download(BOOT_URL, path, BOOT_SHA, 1024*1024)
-        cmd = ['bash', str(path), ZIP_URL, ZIP_SHA, '--lang', args.lang]
-        if args.check_only:
-            cmd.append('--check-only')
-        return subprocess.run(cmd, check=False).returncode
+    parser=argparse.ArgumentParser(description='ZFSM 1.2.0 signed complete installer')
+    group=parser.add_mutually_exclusive_group()
+    group.add_argument('--check-only',action='store_true');group.add_argument('--download-only',action='store_true')
+    parser.add_argument('--lang',choices=('de','en'),default='de')
+    args=parser.parse_args(argv)
+    if os.geteuid()!=0:raise ValueError('root required / Root erforderlich')
+    p=subprocess.run(['pveversion'],capture_output=True,text=True,check=True)
+    if not re.match(r'^pve-manager/9\.[0-9]+\.[0-9]+/',p.stdout):raise ValueError('PVE 9.x required')
+    with tempfile.TemporaryDirectory(prefix='zfsm-1.2.0-') as name:
+        root=Path(name);meta=release_metadata(root)
+        if args.download_only:
+            fd,name=tempfile.mkstemp(prefix='BuMaVory-ZFS-Manager-1.2.0-',suffix='.zip');os.close(fd);path=Path(name)
+            try:
+                raw=fetch(ZIP_URL,path,100*1024*1024)
+                if hashlib.sha256(raw).hexdigest()!=meta['archive_sha256']:raise ValueError('ZIP checksum mismatch')
+            except BaseException:path.unlink(missing_ok=True);raise
+            print(path);return 0
+        path=root/'bootstrap.sh';raw=fetch(BOOT_URL,path,1024*1024)
+        if hashlib.sha256(raw).hexdigest()!=BOOT_SHA:raise ValueError('Bootstrap checksum mismatch; no execution')
+        cmd=['bash',str(path),ZIP_URL,meta['archive_sha256'],'--lang',args.lang]
+        if args.check_only:cmd.append('--check-only')
+        return subprocess.run(cmd).returncode
 
 
-if __name__ == '__main__':
-    try:
-        raise SystemExit(main())
-    except (ValueError,OSError,subprocess.SubprocessError) as exc:
-        print('STOP: '+str(exc), file=sys.stderr)
-        raise SystemExit(1)
+if __name__=='__main__':
+    try:raise SystemExit(main())
+    except (ValueError,OSError,subprocess.SubprocessError) as exc:print('STOP: '+str(exc),file=sys.stderr);raise SystemExit(1)
 PYQUICK

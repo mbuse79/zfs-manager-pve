@@ -1,6 +1,9 @@
 # ZFSM updates / ZFSM-Updates
 
-Available in release 1.1.1; existing 1.1 downloads remain unchanged.
+Available since 1.1.1. Version 1.2.0 also has a separate signed cluster controller;
+its explicitly approved target is independent of the local stable-release updater.
+A stable package install never silently imports keys or changes a cluster target.
+See [INSTALL-1.2.0.md](INSTALL-1.2.0.md) and [CLUSTER-CONTROL.md](CLUSTER-CONTROL.md).
 
 ## Deutsch
 

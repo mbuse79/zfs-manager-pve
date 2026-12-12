@@ -127,7 +127,11 @@ def execute(mode, request, data):
             raise ValueError('Invalid operation')
         if probe() != before:
             raise ValueError('Host changed before installer')
-        p = subprocess.run(args, capture_output=True, text=True, timeout=600)
+        env=dict(os.environ)
+        if request.get('cluster_lease'):
+            if not re.fullmatch('[a-f0-9]{32}',request['cluster_lease']):raise ValueError('Invalid cluster lease')
+            env['ZFSM_CLUSTER_LEASE']=request['cluster_lease']
+        p = subprocess.run(args, capture_output=True, text=True, timeout=600,env=env)
         result = {'ok': p.returncode == 0, 'log': (p.stdout + p.stderr)[-24000:]}
         if mode == 'install' and result['ok']:
             result['after'] = probe()

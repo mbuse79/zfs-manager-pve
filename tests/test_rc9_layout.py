@@ -47,11 +47,26 @@ assert.equal(cap.renderer(0,null,{get:()=>0}),'—');
     subprocess.run(['node'],input=code,check=True,capture_output=True,text=True)
 
 
-def test_protected_runtime_files_identical_to_rc8():
+def test_protected_runtime_files_match_rc8_outside_audited_additions():
     expected=json.loads((ROOT/'tests/fixtures/rc8-protected-sha256.json').read_text())
     for name,digest in expected.items():
         raw=(ROOT/'src'/name).read_bytes()
+        if name=='zfsm_emergency.py':
+            from cluster_api_audit import before_emergency_safety
+            raw=before_emergency_safety(raw)
+        if name=='libexec/guest_policy.py':
+            # Permit ONLY the explicit EFI name grammar and role guard delta;
+            # every remaining byte must match the immutable RC8 digest.
+            new_pattern=b'disk-(?:\\d+(?:-[A-Za-z0-9_.-]+)?|efivars)'
+            old_pattern=b'disk-\\d+(?:-[A-Za-z0-9_.-]+)?'
+            role_guard=(
+                b"                    if volume.endswith('-disk-efivars') and (kind != 'vm' or not key.startswith('efidisk')):\n"
+                b"                        raise PolicyError('EFI-Volume nur an einem EFI-Laufwerk erlaubt')\n")
+            assert raw.count(new_pattern)==2 and raw.count(role_guard)==1
+            raw=raw.replace(new_pattern,old_pattern).replace(role_guard,b'',1)
         if name=='PVE/API2/ZFSSnapshotViewer.pm':
+            from cluster_api_audit import before_cluster_safety
+            raw=before_cluster_safety(raw)
             for label in (b'LOCAL STABLE UPDATES', b'DATASET AUTOSNAP STATUS'):
                 first=raw.index(b'# BEGIN ZFSM '+label+b'\n')
                 end_marker=b'# END ZFSM '+label+b'\n\n'

@@ -52,6 +52,14 @@ class MemoryStore:
             self.locked = False
 
 
+class FixtureLease:
+    def phase(self,ident,phase):assert ident==A and phase=='unknown'
+    @contextmanager
+    def hold(self,kind):
+        assert kind=='deploy'
+        yield {'id':A}
+
+
 class Fixture:
     def __init__(self):
         self.cluster = r.membership([
@@ -67,7 +75,7 @@ class Fixture:
         self.clock = 10000
         self.store = MemoryStore()
         self.controller = c.Controller(store=self.store, roster=lambda: copy.deepcopy(self.cluster),
-                                       send=self.send, fetch=lambda: b'verified-fixture', now=lambda: self.clock)
+                                       send=self.send, fetch=lambda: b'verified-fixture', now=lambda: self.clock,lease_factory=FixtureLease)
 
     def send(self, node, mode, request=None, bundle=None):
         self.calls.append((node, mode))
@@ -220,7 +228,10 @@ def test_transport_uses_existing_trust_and_never_shell_or_password_fallback(monk
 def test_native_proxmox_ssh_info_supplies_address_and_host_key_file(monkeypatch):
     def run(args, **kwargs):
         assert args[:3] == ['/usr/bin/perl', '-MPVE::SSHInfo', '-MJSON::PP']
-        assert 'get_ssh_info($ARGV[0])' in args[4]
+        assert 'use PVE::DataCenterConfig;' in args[4]
+        assert args[4].index('use PVE::DataCenterConfig;') < args[4].index('cfs_read_file("datacenter.cfg")')
+        assert 'get_ssh_info($ARGV[0], $network)' in args[4]
+        assert '$dc->{replication} // $dc->{migration}' in args[4]
         assert 'ssh_info_to_command' in args[4]
         assert 'StrictHostKeyChecking=yes' in args[4]
         assert args[-1] == 'node-a'
@@ -325,3 +336,26 @@ def test_cluster_api_root_token_confirmation_and_input_checks():
     p = subprocess.run(['perl', '-I', str(ROOT / 'src'), str(ROOT / 'tests/perl_mock_cluster.pl')],
                        capture_output=True, text=True)
     assert p.returncode == 0, p.stdout + p.stderr
+
+
+def test_real_perl_process_registers_datacenter_parser_before_native_ssh(tmp_path,monkeypatch):
+    modules=tmp_path/'PVE';modules.mkdir()
+    (modules/'Cluster.pm').write_text('''package PVE::Cluster;
+our $registered=0;our $updated=0;
+sub cfs_update {$updated=1;}
+sub get_members {die "not initialized" unless $updated;return {'node-a'=>{ip=>'192.0.2.10'}};}
+sub cfs_read_file {die "unknown file type datacenter.cfg" unless $registered;return {replication=>{network=>'192.0.2.0/24'}};}
+1;''')
+    (modules/'DataCenterConfig.pm').write_text('''package PVE::DataCenterConfig;
+use PVE::Cluster;
+$PVE::Cluster::registered=1;
+1;''')
+    (modules/'SSHInfo.pm').write_text('''package PVE::SSHInfo;
+use PVE::Cluster;
+sub get_ssh_info {die "network missing" unless $_[1] eq '192.0.2.0/24';return {ip=>'192.0.2.10'};}
+sub ssh_info_to_command {return ['/usr/bin/ssh','-oBatchMode=yes','-oStrictHostKeyChecking=yes','root@192.0.2.10'];}
+1;''')
+    monkeypatch.setenv('PERL5LIB',str(tmp_path))
+    assert c.ssh_command('node-a')[-1]=='root@192.0.2.10'
+    (modules/'DataCenterConfig.pm').unlink()
+    with pytest.raises(c.ClusterError,match='DataCenterConfig'):c.ssh_command('node-a')

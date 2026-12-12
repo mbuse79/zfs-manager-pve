@@ -1,3 +1,5 @@
+Entwicklungsstand nach 1.1.2: ausdrücklich bestätigte [dauerhafte Gast-Ausschlüsse](PERSISTENT-GUEST-EXCLUSIONS.md) werden als eigene Regeldatei innerhalb desselben Clusters geteilt. Andere Knoteneinstellungen und Zeitpläne bleiben lokal. Die folgende Anleitung beschreibt die veröffentlichte Clusterinstallation.
+
 # Optionale Clusterinstallation / Optional cluster installation
 
 **Version 1.1.** Vollständige geprüfte ZIP installieren: [INSTALL-1.1.md](INSTALL-1.1.md).

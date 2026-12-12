@@ -582,10 +582,26 @@ use POSIX qw(WNOHANG);
 
 sub _run_capture {
     my (@argv) = @_;
+    # Property writes use exactly the same ownership/activity barrier as all
+    # snapshot writers. Read-only calls never create control state.
+    if ($argv[0] eq '/usr/sbin/zfs' && $argv[1] eq 'set') {
+        my @safe;
+        for my $arg (@argv[2..$#argv]) {
+            die "Invalid guarded property operand\n" unless $arg =~ /\A([A-Za-z0-9_.:\/=-]+)\z/;
+            push @safe, $1;
+        }
+        @argv = ('/usr/bin/python3', '-I', '/usr/lib/pve-zfs-manager/zfsm_guard.py', 'exec', '--', 'set', @safe);
+    }
+    if (@argv == 5 && $argv[0] eq '/usr/sbin/zfs' && $argv[1] eq 'destroy' && $argv[2] eq '-n' && $argv[3] eq '-v') {
+        my ($target)=$argv[4]=~/\A([A-Za-z0-9_.:\/@%+\-]+)\z/;
+        die "Invalid guarded preview operand\n" unless defined($target);
+        @argv=('/usr/bin/python3','-I','/usr/lib/pve-zfs-manager/zfsm_guard.py','dry-run','--',$target);
+    }
     my ($fh, $output);
     my $ok = eval {
         local $SIG{ALRM} = sub { die "Zeitlimit bei Gastpruefung\n" };
-        alarm(15);
+        my $guarded = $argv[0] eq '/usr/bin/python3' && scalar(grep { $_ eq '/usr/lib/pve-zfs-manager/zfsm_guard.py' } @argv);
+        alarm($guarded ? 110 : 15);
         open($fh, '-|', @argv) or die "Prozessstart fehlgeschlagen\n";
         local $/;
         $output = <$fh>;
@@ -733,10 +749,10 @@ sub _run_zfs_write {
                 $arg =~ /\A([A-Za-z0-9_.:\/@%+\-]+)\z/ && length($arg) <= 400;
             push @safe, $1;
         }
-        exec { '/usr/sbin/zfs' } '/usr/sbin/zfs', $verb, @safe;
+        exec { '/usr/bin/python3' } '/usr/bin/python3', '-I', '/usr/lib/pve-zfs-manager/zfsm_guard.py', 'exec', '--', $verb, @safe;
         POSIX::_exit(127);
     }
-    my $deadline = time + 20;
+    my $deadline = time + 110;
     my $status;
     while (1) {
         my $w = waitpid($pid, WNOHANG);
@@ -1500,6 +1516,7 @@ sub _dataset_autosnap_status {
     };
     my $error=$@;alarm(0);
     if (!$ok) {close($fh) if defined($fh) && defined(fileno($fh));die $error;}
+    _apply_managed_retention_status(\@rows);
     return \@rows;
 }
 __PACKAGE__->register_method({
@@ -1534,6 +1551,7 @@ sub _guest_autosnap_rows {
             $row->{autosnap_excluded}=($base eq 'false' || !(grep {$_ ne 'false'} @values)) ? 1 : 0;
         }
     }
+    _apply_managed_retention_status($rows);
     return $rows;
 }
 # Guest-wide actions resolve every currently configured ZFS disk server-side.
@@ -1556,20 +1574,43 @@ sub _whole_guest_disks {
 sub _autosnap_properties {
     return ('com.sun:auto-snapshot',map {'com.sun:auto-snapshot:'.$_} qw(frequent hourly daily weekly monthly yearly));
 }
+sub _persistent_guest_rule {
+    my ($operation,$guest,$vmid,$excluded,$token)=@_;
+    die "Invalid rule operation\n" unless $operation =~ /\A(preview|save)\z/; my $op=$1;
+    die "Invalid guest\n" unless $guest =~ /\A(vm|lxc)\z/; my $kind=$1;
+    die "Invalid guest ID\n" unless "$vmid" =~ /\A([1-9][0-9]{1,8})\z/; my $id=$1;
+    die "Invalid exclusion\n" unless "$excluded" =~ /\A([01])\z/; my $off=$1;
+    my @args=($op,'--guest',$kind,'--vmid',$id,'--excluded',$off);
+    if ($op eq 'save') {
+        die "Invalid rule token\n" unless defined($token) && $token =~ /\A([a-f0-9]{64})\z/;
+        push @args,'--token',$1;
+    }
+    local %ENV=(PATH=>'/usr/sbin:/usr/bin:/sbin:/bin',LANG=>'C',PYTHONNOUSERSITE=>'1');
+    my $out=_run_capture('/usr/bin/python3','/usr/lib/pve-zfs-manager/zfsm_guest_rules.py',@args);
+    my $data=decode_json($out);
+    die "Invalid persistent rule result\n" unless ref($data) eq 'HASH';
+    die "Invalid saved rule result\n" if $op eq 'save' && !$data->{saved};
+    die "Invalid persistent rule preview\n" if $op eq 'preview' && $data->{supported}
+        && (!defined($data->{token}) || $data->{token} !~ /\A[a-f0-9]{64}\z/);
+    return $data;
+}
 sub _guest_autosnap_plan {
     my ($guest,$vmid,$excluded)=@_;
     die "Ungueltige AutoSnap-Auswahl\n" unless defined($excluded) && "$excluded" =~ /\A[01]\z/;
-    my ($disks,$fingerprint)=_whole_guest_disks($guest,$vmid,0);
+    my ($disks,$fingerprint,$rows)=_whole_guest_disks($guest,$vmid,0);
+    my %drives=map {$_->{dataset}=>($_->{drive}//'')} @$rows;
+    my $persistent=_persistent_guest_rule('preview',$guest,$vmid,$excluded);
+    $persistent=undef unless $persistent->{supported};
     my @targets;
     for my $ds (@$disks) {
         my $state=_run_capture('/usr/sbin/zfs','get','-H','-o','property,value,source',
             join(',',_autosnap_properties()),$ds);
-        push @targets,{dataset=>$ds,previous=>$state};
+        push @targets,{dataset=>$ds,drive=>$drives{$ds},previous=>$state};
     }
     return {dataset=>$disks->[0],snapshot=>'AUTOSNAP',guest=>$guest,vmid=>$vmid,
-        excluded=>0+$excluded,targets=>\@targets,non_atomic=>1,
-        token=>sha256_hex(join('|','GUEST-AUTOSNAP',$guest,$vmid,$excluded,$fingerprint,
-            map {$_->{dataset}.':'.$_->{previous}} @targets))};
+        excluded=>0+$excluded,targets=>\@targets,non_atomic=>1,persistent=>$persistent,
+        token=>sha256_hex(join('|','GUEST-AUTOSNAP',$guest,$vmid,$excluded,$fingerprint,($persistent ? $persistent->{token} : ''),
+            map {$_->{dataset}.':'.$_->{drive}.':'.$_->{previous}} @targets))};
 }
 sub _set_guest_autosnap {
     my ($dataset,$excluded)=@_;
@@ -1617,6 +1658,14 @@ sub _guest_wide_apply {
             push @done,$target;
             1;
         } or die "Teilweise Ausfuehrung; abgeschlossen: ".join(',',@done)."; fehlgeschlagen/unklar: $target; Rest nicht gestartet: $@";
+    }
+    if ($action eq 'GUEST-AUTOSNAP' && $plan->{persistent}) {
+        require PVE::Cluster;
+        my $saved;
+        PVE::Cluster::cfs_lock_domain('zfsm-guest-exclusions',10,sub {
+            $saved=_persistent_guest_rule('save',$p->{guest},$p->{vmid},$p->{excluded},$plan->{persistent}->{token});
+        });
+        die "Dataset changes completed, persistent rule not confirmed; inspect before retry: $@\n" if $@ || !$saved;
     }
     return {finished=>\@done,non_atomic=>1};
 }
@@ -2049,6 +2098,76 @@ __PACKAGE__->register_method({
         return _protected_snapshot_review($p->{dataset},$p->{snapshot});
     },
 });
+
+
+# BEGIN ZFSM CLUSTER CONTROL
+our $CONTROL_TOOL='/usr/lib/pve-zfs-manager/zfsm_control_cli.py';
+sub _apply_managed_retention_status {
+    my ($rows)=@_;
+    return unless -f $CONTROL_TOOL;
+    my $raw=_run_capture('/usr/bin/python3',$CONTROL_TOOL,'presentation');
+    my $values=decode_json($raw);die "Invalid managed retention status\n" unless ref($values) eq 'ARRAY';
+    my %by_dataset=map {$_->{dataset}=>$_} @$values;
+    for my $row (@$rows) {
+        my $status=$by_dataset{$row->{dataset}};next unless $status;
+        for my $key (qw(managed_retention retention_active retention_keep autosnap_excluded autosnap_partial)) {$row->{$key}=$status->{$key};}
+    }
+}
+
+__PACKAGE__->register_method({
+    name=>'control_status',path=>'control-status',method=>'GET',proxyto=>'node',protected=>1,
+    permissions=>{check=>['perm','/nodes/{node}',['Sys.Audit']]},
+    description=>'Root-only cached cluster control state; does not execute reconciliation.',
+    parameters=>{additionalProperties=>0,properties=>{node=>get_standard_option('pve-node')}},
+    returns=>{type=>'object',additionalProperties=>1},
+    code=>sub {my ($p)=@_;_update_root($p->{node});
+        local $CLUSTER_TOOL=$CONTROL_TOOL;
+        return _cluster_json('cached-status');
+    },
+});
+__PACKAGE__->register_method({
+    name=>'control_action',path=>'control-action',method=>'POST',proxyto=>'node',protected=>1,
+    permissions=>{check=>['perm','/nodes/{node}',['Sys.Modify']]},
+    description=>'Root-only confirmed cluster control task; separate previews required for activation, pruning and recovery.',
+    parameters=>{additionalProperties=>0,properties=>{
+        node=>get_standard_option('pve-node'),
+        operation=>{type=>'string',enum=>[qw(refresh diagnose replication space space-config rules compliance rule-save defaults-save prune-preview prune-apply activate-preview activate align trust stage validate approve recovery-preview recover rollback-preview rollback retry-preview retry)]},
+        payload=>{type=>'string',maxLength=>16000,optional=>1},
+        confirm=>{type=>'boolean',default=>0,optional=>1},
+        dryrun=>{type=>'boolean',default=>0,optional=>1},
+    }},returns=>{type=>'string'},
+    code=>sub {my ($p)=@_;my $user=_update_root($p->{node});
+        my ($op)=$p->{operation}=~/\A(refresh|diagnose|replication|space|space-config|rules|compliance|rule-save|defaults-save|prune-preview|prune-apply|activate-preview|activate|align|trust|stage|validate|approve|recovery-preview|recover|rollback-preview|rollback|retry-preview|retry)\z/;
+        die "Invalid control operation\n" unless defined($op);
+        my ($node)=($p->{node}//'')=~/\A([A-Za-z0-9][A-Za-z0-9-]{0,62})\z/;die "Invalid control node\n" unless defined($node);
+        my %read_only=map {$_=>1} qw(refresh diagnose replication space rules compliance prune-preview activate-preview recovery-preview rollback-preview retry-preview);
+        die "Explicit control confirmation required\n" unless $read_only{$op} || $p->{dryrun} || $p->{confirm};
+        my $payload=decode_json($p->{payload}//'{}');die "Object payload required\n" unless ref($payload) eq 'HASH';
+        my %allowed=map {$_=>1} qw(scope target keep plan archive manifest signature key fingerprint receipt warning critical forecast-hours transaction);
+        my @args=($op);
+        for my $key (sort keys %$payload) {
+            die "Unknown control parameter\n" unless $allowed{$key};
+            my $value=$payload->{$key};die "Scalar parameter required\n" if ref($value);
+            die "Invalid parameter length\n" unless defined($value) && length($value)<=8000;
+            if ($key=~/\A(?:archive|manifest|signature|key|receipt)\z/) {
+                die "Only root-staged inbox files allowed\n" unless $value=~m{\A/var/lib/pve-zfs-manager/inbox/[A-Za-z0-9_.~-]+\z};
+            }
+            my ($safe)=$value=~/\A([^\x00-\x1f]+)\z/;die "Invalid control characters\n" unless defined($safe);
+            my ($safe_key)=$key=~/\A([a-z-]+)\z/;
+            push @args,'--'.$safe_key,$safe;
+        }
+        push @args,'--confirm' if $p->{confirm};push @args,'--dry-run' if $p->{dryrun};
+        my ($unit)=('pve-zfsm-control-'.substr(sha256_hex(join('|',$$,time,rand())),0,24))=~/\A([a-z0-9-]+)\z/;
+        my $rpcenv=PVE::RPCEnvironment::get();
+        return $rpcenv->fork_worker('zfsmcontrol',$node,$user,sub {
+            local %ENV=(PATH=>'/usr/sbin:/usr/bin:/sbin:/bin',LANG=>'C.UTF-8');
+            PVE::Tools::run_command(['/usr/bin/systemd-run','--quiet','--wait','--pipe','--collect','--unit='.$unit,
+                '/usr/bin/python3',$CONTROL_TOOL,@args],timeout=>1800,
+                outfunc=>sub {print $_[0]."\n";},errfunc=>sub {print STDERR $_[0]."\n";});
+        });
+    },
+});
+# END ZFSM CLUSTER CONTROL
 
 
 1;
