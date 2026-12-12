@@ -87,7 +87,7 @@ Maintainer: [BuMaVory Project](mailto:bumavory@buse.rocks).
 
 ## Cluster control candidate
 
-The development candidate 1.2.0~rc1 adds guarded cluster convergence and individual
+The development candidate 1.2.0~rc2 adds guarded cluster convergence and individual
 retention. Automatic rollout requires a separately trusted signed artifact, real
 test-node validation and explicit approval. It is not the stable quick-install
 channel. See [cluster control](docs/CLUSTER-CONTROL.md) and

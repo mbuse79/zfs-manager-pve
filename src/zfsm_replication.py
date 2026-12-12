@@ -111,11 +111,35 @@ def external_overlap(root=Path('/'),runner=command):
     return sorted(set(products))
 
 
+def active_tasks(cluster):
+    """The active source belongs to the node API, not /cluster/tasks.
+
+    Ask every online member, including migration peers, and fail closed on an
+    unavailable member or truncated inventory. Offline members have no running
+    workers. The active source also retains recently completed tasks.
+    """
+    nodes=cluster.get('nodes')
+    if not isinstance(nodes,list) or not nodes or len(nodes)>64:raise ControlError('Invalid task membership')
+    tasks=[];seen=set()
+    for node in nodes:
+        name=node.get('name')
+        if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,62}',name) or name in seen:raise ControlError('Invalid task node')
+        seen.add(name)
+        if not node.get('online'):continue
+        rows=json.loads(command(['/usr/bin/pvesh','get','/nodes/'+name+'/tasks','--source','active','--limit','10001','--output-format','json']))
+        if not isinstance(rows,list) or len(rows)>=10001:raise ControlError('Invalid or truncated active task inventory')
+        for row in rows:
+            if not isinstance(row,dict) or not isinstance(row.get('type'),str) or not row['type'] or row.get('node',name)!=name:raise ControlError('Invalid active task row')
+            if row.get('endtime') is not None:continue
+            tasks.append({**row,'node':name})
+        if len(tasks)>10000:raise ControlError('Active task inventory limit')
+    return tasks
+
+
 def evidence():
     from zfsm_control import quorum
     cluster=quorum();resources=cluster_resources()
-    tasks=json.loads(command(['/usr/bin/pvesh','get','/cluster/tasks','--source','active','--output-format','json']))
-    if not isinstance(tasks,list) or len(tasks)>10000:raise ControlError('Invalid active task inventory')
+    tasks=active_tasks(cluster)
     rows=config_inventory(resources);datasets=dataset_inventory()
     from zfsm_guest_identity import cluster_identities
     identities=cluster_identities()

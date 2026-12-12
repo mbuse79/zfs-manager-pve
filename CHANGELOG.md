@@ -1,6 +1,11 @@
 ## 1.1.2 (29.11.2026)
 
-## 1.2.0~rc1 — cluster control candidate
+## 1.2.0~rc2 — cluster control candidate
+
+- Fix production precheck: query active tasks through each online node’s task
+  API. The cluster task API does not support `source`. Reject incomplete or
+  unavailable task inventories and ignore recently completed tasks.
+- RC1 stopped before package installation or cluster approval on the reported host.
 
 * Add approval-gated, Ed25519-authenticated serial cluster convergence, build and
   runtime attestation, node join/return handling, verified prior-bundle rollback,

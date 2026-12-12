@@ -14,7 +14,7 @@ def test_actual_remote_worker_signature_checks_before_package_execution(tmp_path
     subprocess.run(['openssl','pkey','-in',str(key),'-pubout','-out',str(pub)],check=True,capture_output=True)
     data=b'isolation fixture; never a package'
     runtime={p:'a'*64 for p in ('usr/lib/pve-zfs-manager/zfsm_safety.py','usr/lib/pve-zfs-manager/universal.py','usr/lib/pve-zfs-manager/BUILD.json','usr/lib/pve-zfs-manager/zfs-auto-snapshot','lib/systemd/system/pve-zfs-manager-guest-rules.service','lib/systemd/system/pve-zfs-manager-guest-rules.timer')}
-    meta={'schema':1,'version':'1.2.0~rc1','build_id':'b'*40,'archive_sha256':hashlib.sha256(data).hexdigest(),'deb_sha256':'c'*64,'validated':True,'runtime':runtime}
+    meta={'schema':1,'version':'1.2.0~rc2','build_id':'b'*40,'archive_sha256':hashlib.sha256(data).hexdigest(),'deb_sha256':'c'*64,'validated':True,'runtime':runtime}
     raw.write_text(json.dumps(meta));subprocess.run(['openssl','pkeyutl','-sign','-inkey',str(key),'-rawin','-in',str(raw),'-out',str(sig)],check=True,capture_output=True)
     trust={'pem':pub.read_text(),'fingerprint':hashlib.sha256(artifacts.public_der(pub.read_bytes())).hexdigest()}
     namespace['fleet_read']=lambda p:trust
