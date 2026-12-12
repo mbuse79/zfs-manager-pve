@@ -71,11 +71,11 @@ def test_reconcile_only_excludes_current_disks(monkeypatch):
         calls.append(args)
         if args[1]=='get':return 'true\n'*7
         if 'resolve' in args:return json.dumps(row(args[args.index('--dataset')+1]))
-        assert args[:2]==['/usr/sbin/zfs','set'] and all(p.endswith('=false') for p in args[2:-1]);return ''
+        assert args[:6]==['/usr/bin/python3','-I','/usr/lib/pve-zfs-manager/zfsm_guard.py','exec','--','set'] and all(p.endswith('=false') for p in args[6:-1]);return ''
     monkeypatch.setattr(rules,'run',run)
     result=rules.reconcile()
     assert len(result['changed'])==2
-    assert len([c for c in calls if c[:2]==['/usr/sbin/zfs','set']])==2
+    assert len([c for c in calls if c[:6]==['/usr/bin/python3','-I','/usr/lib/pve-zfs-manager/zfsm_guard.py','exec','--','set']])==2
     assert not any('destroy' in c or any('=true' in x for x in c) for c in calls)
 
 

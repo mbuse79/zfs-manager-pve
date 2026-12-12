@@ -36,7 +36,7 @@ import manager_patch_rc6
 import previous_patch
 import patch_nav
 
-VERSION = '1.1.2-cluster-installer'
+VERSION = '1.2.0~rc1-cluster-installer'
 COMPATIBLE = re.compile(r'^pve-manager/(?:9\.[0-9]+\.[0-9]+)/')
 # SHA256 of stock 9.1.1 files reported by the fresh pvetest2 node on 2026-10-23.
 # Guard against unexpected customizations despite compatible-looking navigation anchors.
@@ -752,7 +752,16 @@ class Installer:
                     return
         # A mismatch is never silently "accepted"; only known, reversible
         # patch modifications are attempted. Exceptions propagate to journal.
-        self.repair()
+        if self.root==Path('/'):
+            import zfsm_control as control
+            try:
+                with control.Lease().hold('integration-reconcile'), control.integration_lock():
+                    self.repair()
+            except control.ControlError as exc:
+                print('INFO: Cluster mutation busy; integration repair deferred: '+str(exc))
+                return
+        else:
+            self.repair()
         print('PASS: Automatische Integrationskontrolle abgeschlossen')
 
     def uninstall(self):

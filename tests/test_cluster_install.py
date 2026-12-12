@@ -52,6 +52,14 @@ class MemoryStore:
             self.locked = False
 
 
+class FixtureLease:
+    def phase(self,ident,phase):assert ident==A and phase=='unknown'
+    @contextmanager
+    def hold(self,kind):
+        assert kind=='deploy'
+        yield {'id':A}
+
+
 class Fixture:
     def __init__(self):
         self.cluster = r.membership([
@@ -67,7 +75,7 @@ class Fixture:
         self.clock = 10000
         self.store = MemoryStore()
         self.controller = c.Controller(store=self.store, roster=lambda: copy.deepcopy(self.cluster),
-                                       send=self.send, fetch=lambda: b'verified-fixture', now=lambda: self.clock)
+                                       send=self.send, fetch=lambda: b'verified-fixture', now=lambda: self.clock,lease_factory=FixtureLease)
 
     def send(self, node, mode, request=None, bundle=None):
         self.calls.append((node, mode))
@@ -220,7 +228,8 @@ def test_transport_uses_existing_trust_and_never_shell_or_password_fallback(monk
 def test_native_proxmox_ssh_info_supplies_address_and_host_key_file(monkeypatch):
     def run(args, **kwargs):
         assert args[:3] == ['/usr/bin/perl', '-MPVE::SSHInfo', '-MJSON::PP']
-        assert 'get_ssh_info($ARGV[0])' in args[4]
+        assert 'get_ssh_info($ARGV[0], $network)' in args[4]
+        assert '$dc->{replication} // $dc->{migration}' in args[4]
         assert 'ssh_info_to_command' in args[4]
         assert 'StrictHostKeyChecking=yes' in args[4]
         assert args[-1] == 'node-a'

@@ -67,3 +67,4 @@ jobs:
           tests/test_updates.py::test_secure_archive_reader_with_root_owned_fixture
           tests/test_update_install_lock.py::test_package_lock_serializes_and_releases_root_owned_fixture
           tests/test_guest_rules.py::test_root_owned_rule_save_remove_and_symlink
+          tests/test_cluster_control_store.py

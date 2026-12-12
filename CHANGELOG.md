@@ -1,5 +1,23 @@
 ## 1.1.2 (29.11.2026)
 
+## 1.2.0~rc1 — cluster control candidate
+
+* Add approval-gated, Ed25519-authenticated serial cluster convergence, build and
+  runtime attestation, node join/return handling, verified prior-bundle rollback,
+  quarantine and explicit uncertain-transaction recovery.
+* Add a common native ownership/activity/replication boundary to every online
+  snapshot/property writer, with native config/migration and ZFS RM locks.
+* Add shared guest/dataset retention, no historical deletion on rule save,
+  separate reviewed historical cleanup and guarded existing cron execution.
+* Add cluster metrics (75/85 defaults), native GUI control and CLI/API operations.
+* Preserve existing guest exclusions, global counts, local emergency settings,
+  manual/native replication checkpoints and independent backup targets.
+
+Automatic rollout remains disabled until signed target validation and explicit
+approval. This is a candidate; no production HA/upgrade claim is made. See
+[CLUSTER-CONTROL.md](docs/CLUSTER-CONTROL.md) for migration and validation steps.
+
+
 - Erfolgreiche Installation separat von kritischen Poolalarmen prüfen; Warnung bleibt sichtbar, geprüfte Clusterkopie wird registriert. Echte Integrationsfehler stoppen weiterhin.
 - Normaler `zfsm check` behält Kapazitätsalarm und Fehlercode 2; neuer Installer-Modus `--integration-only` trennt die Prüfungen.
 - Update-Erfolgsmeldung mit Informationssymbol statt Fehlerdarstellung.

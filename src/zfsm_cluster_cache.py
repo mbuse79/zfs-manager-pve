@@ -4,6 +4,7 @@ Kept outside the DEB to avoid self-referential hashes in the distribution archiv
 Only the already verified ZIP installer registers it; node settings are excluded.
 """
 import hashlib
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
@@ -14,7 +15,7 @@ import zipfile
 
 import zfsm_cluster_remote as remote
 
-VERSION = '1.1.2'
+VERSION = '1.2.0~rc1'
 KEY = '0' * 32
 
 
@@ -43,6 +44,24 @@ def load():
     return meta, data
 
 
+@contextmanager
+def registration_lock():
+    token=os.environ.get('ZFSM_CLUSTER_LEASE')
+    if token:
+        import time
+        import zfsm_control as control
+        if not re.fullmatch('[a-f0-9]{32}',token):raise ValueError('Invalid inherited cache lease')
+        data=control.Files().read('mutation-lease.json')
+        if not data or data.get('id')!=token or data.get('status')!='held' or data.get('expires',0)<time.time():raise ValueError('Cache registration lease lost')
+        control.quorum()
+        # The coordinator may already hold Store.deploy.lock while waiting for
+        # this child. The shared mutation lease is the stronger outer lock.
+        yield
+    else:
+        from zfsm_cluster import Store
+        with Store().lock():yield
+
+
 def register(source):
     """Called by the verified installer, never by an inventory/status request."""
     if os.geteuid() != 0:
@@ -52,7 +71,7 @@ def register(source):
     store.directory(create=True)
     # Registration and deployment share the same coordinator lock.
     from zfsm_cluster import Store
-    with Store().lock():
+    with registration_lock():
         fd, name = tempfile.mkstemp(prefix='.bundle-', dir=store.root)
         try:
             os.close(fd)

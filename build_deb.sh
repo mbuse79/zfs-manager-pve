@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# Version 1.1.2 release build.
-PACKAGE_VERSION='1.1.2'
+# Version 1.2.0 release candidate build; automatic rollout is approval-gated.
+PACKAGE_VERSION='1.2.0~rc1'
 PACKAGE_FILE="pve-zfs-manager_${PACKAGE_VERSION}_all.deb"
 # Passing packaging checks is not a legal provenance/redistribution clearance.
 
@@ -32,6 +32,7 @@ cp "$HERE/systemd/"*.service "$HERE/systemd/"*.timer "$HERE/systemd/"*.path "$BU
 # Activate a read-only alert monitor; automatic deletion stays disabled until explicit opt-in.
 
 cp "$HERE/src/"*.py "$BUILD/usr/lib/pve-zfs-manager/"
+cp "$HERE/src/zfsm_autosnap_entry.py" "$BUILD/usr/lib/pve-zfs-manager/zfs-auto-snapshot"
 cp "$HERE/src/libexec/guest_policy.py" "$HERE/src/libexec/guest_policy_rc9.py" "$HERE/src/libexec/guest_policy_v1_10.py" "$BUILD/usr/lib/pve-zfs-manager/libexec/"
 cp "$HERE/src/PVE/API2/ZFSSnapshotViewer_rc9.pm" "$BUILD/usr/lib/pve-zfs-manager/PVE/API2/"
 cp "$HERE/src/PVE/API2/ZFSSnapshotViewer_rc6.pm" "$BUILD/usr/lib/pve-zfs-manager/PVE/API2/"
@@ -46,6 +47,7 @@ cp "$DOCS/POOLALARME-34-RC4-DE.md" "$DOCS/AUTOSNAP-34-RC5-DE.md" "$BUILD/usr/sha
 cp "$DOCS/HOSTPRUEFUNG-34-RC6-DE.md" "$BUILD/usr/share/doc/pve-zfs-manager/"
 cp "$DOCS/CODE-PROVENANCE-REVIEW.md" "$DOCS/MAINTAINER.md" "$DOCS/INSTALL.de.md" "$DOCS/PACKAGE-STATUS.md" "$BUILD/usr/share/doc/pve-zfs-manager/"
 cp "$DOCS/RC9-TESTANLEITUNG-DE.md" "$DOCS/RC9-AENDERUNGEN-DE.md" "$BUILD/usr/share/doc/pve-zfs-manager/"
+cp "$HERE/docs/CLUSTER-CONTROL.md" "$HERE/docs/CROSS-PROJECT-SAFETY.md" "$BUILD/usr/share/doc/pve-zfs-manager/"
 cp "$HERE/docs/UPDATES.md" "$HERE/docs/GUEST-SNAPSHOT-CONTROLS.md" "$HERE/docs/PERSISTENT-GUEST-EXCLUSIONS.md" "$BUILD/usr/share/doc/pve-zfs-manager/"
 cp "$HERE/docs/CLUSTER-INSTALL.md" "$HERE/docs/INSTALL-1.1.2.md" "$BUILD/usr/share/doc/pve-zfs-manager/"
 cp "$DOCS/LICENSE" "$BUILD/usr/share/doc/pve-zfs-manager/LICENSE"
@@ -57,7 +59,7 @@ Section: admin
 Priority: optional
 Architecture: all
 Maintainer: ${MAINTAINER_NAME} <${MAINTAINER_EMAIL}>
-Depends: python3, perl, pve-manager (>= 9.0), pve-manager (<< 10), zfsutils-linux, zfs-auto-snapshot
+Depends: python3, perl, pve-manager (>= 9.0), pve-manager (<< 10), zfsutils-linux, zfs-auto-snapshot, openssl
 Description: ZFS Manager integration for Proxmox VE (community release)
  Integrated ZFS status and guarded snapshot management in the
  Proxmox node UI at port 8006. Uses structural compatibility checks for supported PVE 9.x layouts.
@@ -86,6 +88,7 @@ set -e
 case "$1" in
   configure)
     python3 /usr/lib/pve-zfs-manager/universal.py install
+    python3 -c 'import sys;sys.path.insert(0,"/usr/lib/pve-zfs-manager");import zfsm_scheduler;zfsm_scheduler.bootstrap()'
     systemctl daemon-reload
     systemctl enable --now pve-zfs-manager-reconcile.path pve-zfs-manager-reconcile.timer
     systemctl enable --now pve-zfs-manager-emergency.timer pve-zfs-manager-update-check.timer pve-zfs-manager-guest-rules.timer
@@ -98,11 +101,17 @@ cat > "$BUILD/DEBIAN/prerm" <<'EOF'
 set -e
 case "$1" in
   remove)
+    python3 -c 'import sys;sys.path.insert(0,"/usr/lib/pve-zfs-manager");import zfsm_scheduler;zfsm_scheduler.unwrap_for_removal()'
     systemctl disable --now pve-zfs-manager-reconcile.path pve-zfs-manager-reconcile.timer pve-zfs-manager-emergency.timer pve-zfs-manager-update-check.timer pve-zfs-manager-guest-rules.timer || true
     systemctl stop pve-zfs-manager-reconcile.service pve-zfs-manager-update-check.service pve-zfs-manager-guest-rules.service || true
     python3 /usr/lib/pve-zfs-manager/universal.py uninstall
     ;;
-  upgrade|deconfigure) : ;;
+  upgrade)
+    if dpkg --compare-versions "$2" lt '1.2.0~rc1'; then
+      python3 -c 'import sys;sys.path.insert(0,"/usr/lib/pve-zfs-manager");import zfsm_scheduler;zfsm_scheduler.unwrap_for_removal()'
+    fi
+    ;;
+  deconfigure) : ;;
 esac
 exit 0
 EOF
@@ -136,9 +145,22 @@ esac
 EOF
 chmod 755 "$BUILD/DEBIAN/preinst" "$BUILD/DEBIAN/postinst" "$BUILD/DEBIAN/prerm" "$BUILD/DEBIAN/postrm" "$BUILD/usr/sbin/pve-zfs-manager" "$BUILD/usr/sbin/pve-zfs-manager-admin" "$BUILD/usr/sbin/zfsm"
 find "$BUILD/usr/lib/pve-zfs-manager" -type f -exec chmod 644 '{}' +
+chmod 755 "$BUILD/usr/lib/pve-zfs-manager/zfs-auto-snapshot"
 chmod 755 "$BUILD/usr/lib/pve-zfs-manager/universal.py" "$BUILD/usr/lib/pve-zfs-manager/adminctl.py"
 find "$BUILD" -type d -exec chmod g-s {} +
 find "$BUILD" -type d -exec chmod 0755 {} +
+# A source commit is a build identity, independent of the Debian version.
+ZFSM_BUILD_ID="${ZFSM_BUILD_ID:-$(git -C "$HERE" rev-parse HEAD)}"
+export ZFSM_BUILD_ID PACKAGE_VERSION BUILD
+python3 - <<'PYBUILD'
+import json,os,re
+from pathlib import Path
+build_id=os.environ['ZFSM_BUILD_ID']
+if not re.fullmatch('[a-f0-9]{40,64}',build_id):raise SystemExit('Invalid source build identity')
+path=Path(os.environ['BUILD'])/'usr/lib/pve-zfs-manager/BUILD.json'
+path.write_text(json.dumps({'schema':1,'version':os.environ['PACKAGE_VERSION'],'build_id':build_id},sort_keys=True)+'\n')
+path.chmod(0o644)
+PYBUILD
 dpkg-deb --root-owner-group --build "$BUILD" "$HERE/$PACKAGE_FILE"
 echo '===== Kontrollinformationen ====='
 dpkg-deb -I "$HERE/$PACKAGE_FILE" | head -50

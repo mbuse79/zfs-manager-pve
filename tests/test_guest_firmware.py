@@ -71,8 +71,8 @@ def test_persistent_rule_catches_unexcluded_firmware_only(inventory,monkeypatch,
         if args[:2]==['/usr/sbin/zfs','get']:
             return ('false\n' if mapping[args[-1]]['drive'].startswith('scsi') else 'true\n')*7
         if 'resolve' in args:return json.dumps(mapping[args[args.index('--dataset')+1]])
-        assert args[:2]==['/usr/sbin/zfs','set']
-        assert all(p.endswith('=false') for p in args[2:-1])
+        assert args[:6]==['/usr/bin/python3','-I','/usr/lib/pve-zfs-manager/zfsm_guard.py','exec','--','set']
+        assert all(p.endswith('=false') for p in args[6:-1])
         writes.append(args[-1]);return ''
     monkeypatch.setattr(rules,'run',run)
     result=rules.reconcile()

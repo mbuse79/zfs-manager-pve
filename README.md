@@ -84,3 +84,11 @@ can delete older automatic snapshots at scheduled runs. Keep independent backups
 Project contributions: [AGPL-3.0-only](LICENSE). Third-party rights remain separate;
 see [notices](THIRD_PARTY_NOTICES.md) and [scoped provenance review](CODE-PROVENANCE-REVIEW.md).
 Maintainer: [BuMaVory Project](mailto:bumavory@buse.rocks).
+
+## Cluster control candidate
+
+The development candidate 1.2.0~rc1 adds guarded cluster convergence and individual
+retention. Automatic rollout requires a separately trusted signed artifact, real
+test-node validation and explicit approval. It is not the stable quick-install
+channel. See [cluster control](docs/CLUSTER-CONTROL.md) and
+[replication contracts](docs/CROSS-PROJECT-SAFETY.md).

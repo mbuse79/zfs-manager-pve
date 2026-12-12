@@ -14,6 +14,7 @@ our $members = {};
 sub cfs_update { die "strict refresh required" unless $_[0] == 1;
  $members = {'node-a'=>{ip=>'10.23.0.11'},'node-b'=>{ip=>'fd23::12'}}; }
 sub get_members { return $members; }
+sub cfs_read_file { return {}; }
 1;
 ''')
     (pve/'SSHInfo.pm').write_text('''package PVE::SSHInfo;

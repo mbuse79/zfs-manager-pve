@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small local CLI for the Proxmox ZFS Manager, without ZFS write commands."""
+"""Small local CLI for the Proxmox ZFS Manager, with guarded, explicitly confirmed control commands."""
 import argparse
 import json
 import locale
@@ -10,7 +10,7 @@ import sys
 
 import universal
 
-VERSION='1.1.2'
+VERSION='1.2.0~rc1'
 DE={
  'heading':'ZFS Manager für Proxmox VE', 'usage':'Verwendung', 'commands':'Befehle',
  'help':'Hilfe anzeigen', 'status':'Integration, Version und Dienste anzeigen',
@@ -26,6 +26,7 @@ DE={
  'emergency':'Warnstufen, Notfallvorschau und geschuetzte Snapshot-Bereinigung',
  'inventory':'Bestehende AutoSnap- und ZFS-Dienste sicher erkennen (nur lesend)',
  'autosnap':'Doppelte AutoSnap-Zeitpläne interaktiv bereinigen und sichern',
+ 'control':'Clusterverwaltung, individuelle Aufbewahrung, Diagnose und freigegebene Verteilung',
  'cluster':'Optionale Clusterinstallation: Knoten prüfen, auswählen und bestätigen',
  'confirm':'Reparatur trotz Kompatibilitätswarnung versuchen? [j/N]: ',
  'cancel':'Abgebrochen.', 'warning':'WARNUNG: Unbekannte Proxmox-Struktur. Keine blinden Änderungen; Schutzprüfungen bleiben aktiv.',
@@ -48,6 +49,7 @@ EN={
  'emergency':'Capacity alerts, emergency preview and guarded cleanup',
  'inventory':'Read-only audit of existing AutoSnap and ZFS services',
  'autosnap':'Interactively resolve duplicate AutoSnap cron jobs with backup',
+ 'control':'Cluster management, individual retention, diagnostics and approved convergence',
  'cluster':'Optional cluster installation: inspect, select and confirm nodes',
  'confirm':'Attempt repair despite compatibility warning? [y/N]: ',
  'cancel':'Cancelled.', 'warning':'WARNING: Unknown Proxmox layout. No blind modification; safety guards stay enabled.',
@@ -55,7 +57,7 @@ EN={
  'restore_note':'Automatic restore of old Proxmox files is blocked. Verify the backup and PVE version.',
  'error':'ERROR',
 }
-HELP_COMMANDS=('help','status','version','check','repair','backup','backups','restore','logs','services','update-check','update','capacity','emergency','inventory','autosnap','cluster','guest-rules')
+HELP_COMMANDS=('help','status','version','check','repair','backup','backups','restore','logs','services','update-check','update','capacity','emergency','inventory','autosnap','cluster','guest-rules','control')
 
 def language(requested=None):
     raw=(requested or os.environ.get('LC_ALL') or os.environ.get('LC_MESSAGES') or os.environ.get('LANG') or 'en').lower()
@@ -79,6 +81,11 @@ def main(argv=None):
         del argv[at:at+2]
     selected='de' if language(requested) is DE else 'en'
     from cli_locale import display_language
+    if argv and argv[0]=='control':
+        from zfsm_control_cli import main as control_main
+        try:return control_main(argv[1:])
+        except Exception as exc:
+            print(str(exc),file=sys.stderr);return 1
     if argv and argv[0] in ('update','update-check'):
         from zfsm_updates import main as update_main
         return update_main((['check']+argv[1:]) if argv[0]=='update-check' else argv[1:], lang=selected)

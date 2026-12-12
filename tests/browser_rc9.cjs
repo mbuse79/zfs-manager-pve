@@ -3,7 +3,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
 (async()=>{
  const extRoot=path.resolve(process.argv[2]),script=fs.readFileSync(process.argv[3],'utf8'),out=process.argv[4];
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
- const results=[],toolkit=process.argv[5]&&path.resolve(process.argv[5]),clusterMode=process.argv[6]==='cluster',guestMode=process.argv[6]==='guest',updateMode=process.argv[6]==='updates',lightMode=process.argv[7]==='light';
+ const results=[],toolkit=process.argv[5]&&path.resolve(process.argv[5]),fleetMode=process.argv[6]==='fleet',clusterMode=process.argv[6]==='cluster',guestMode=process.argv[6]==='guest',updateMode=process.argv[6]==='updates',lightMode=process.argv[7]==='light';
  for(const lang of ['de','en']){
   const page=await browser.newPage({viewport:{width:1640,height:1080}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -23,7 +23,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
   });
   await page.goto('http://rc9.test/');
   await page.waitForFunction(()=>window.Ext&&Ext.isReady);
-  await page.evaluate(({script,lang,clusterMode,guestMode,updateMode})=>{
+  await page.evaluate(({script,lang,clusterMode,guestMode,updateMode,fleetMode})=>{
    document.cookie='PVELangCookie='+lang;window.calls=[];
    const now=Math.floor(Date.now()/1000),guests=[],datasets=[],snapshots=[];
    [['vm',103,'RaspberryMatic',1],['vm',108,'Windows-11',3],['lxc',701,'zmb-member',2],['lxc',704,'zmb-admin',1]].forEach(([kind,id,name,count])=>{
@@ -51,8 +51,18 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
     'dataset-autosnap-status':datasets.concat(hostDatasets).map(d=>({dataset:d.name,autosnap_excluded:d.name.endsWith('excluded')?1:0,autosnap_partial:d.name.endsWith('partial')?1:0})),
     'update-status':{installed_version:'1.1',latest_version:'2.0',available:true,checked_at:now,error:null},'snapshots':snapshots,'retention':ret,'guest-access':guests,'admin-status':{admin:1},
     'host-inventory':{autosnap:{ready:true,schedule_count:6},replication:{systemd_units:[],native_pve_jobs:0},monitoring:{checkzfs_package:'absent'},warnings:[]}};
-   window.Proxmox={defaultLang:lang,NodeName:'fixture-coordinator',UserName:(clusterMode||updateMode)?'root@pam':'observer@pve',Utils:{API2Request(opts){
+   window.Proxmox={defaultLang:lang,NodeName:'fixture-coordinator',UserName:(clusterMode||updateMode||fleetMode)?'root@pam':'observer@pve',Utils:{API2Request(opts){
     calls.push({url:opts.url,method:opts.method,params:opts.params});
+    if(fleetMode&&opts.url.endsWith('/control-status')){
+     const data={status:{nodes:[{node:'node-a',reachable:true,version:'1.2.0~rc1',healthy:true,action:'compliant',pools:'rpool 66% ONLINE',error:'<img src=x onerror=alert(1)>'},{node:'node-b',reachable:false,action:'offline'}]},approved:null,rules:{rules:{'vm:fixture':{keep:{frequent:0,hourly:0,daily:3,weekly:0,monthly:0,yearly:0}}}}};
+     setTimeout(()=>opts.success({result:{data}}),0);return;
+    }
+    if(fleetMode&&opts.url.endsWith('/control-action')){
+     if(opts.method!=='POST')throw Error('Control mutation must be POST');
+     const allowed=['rule-save','prune-preview'];if(!allowed.includes(opts.params.operation))throw Error('Unexpected control operation');
+     if(opts.params.operation==='rule-save'&&opts.params.confirm!==1)throw Error('Unconfirmed rule save');
+     setTimeout(()=>opts.success({result:{data:'fixture-control'}}),0);return;
+    }
     if(opts.url.endsWith('/update-status')){
      setTimeout(()=>opts.success({result:{data:{installed_version:currentUpdate,latest_version:'2.0',available:updateAvailable,checked_at:checkedAt,error:null}}}),0);return;
     }
@@ -113,7 +123,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
    const me={items:[]},caps={nodes:{'Sys.Audit':true,'Sys.Modify':true}};
    new Function('me','caps','nodename',script)(me,caps,'pve4');
    window.plugin=Ext.create('Ext.panel.Panel',Object.assign(me.items[0],{renderTo:'app',width:1600}));
-  },{script,lang,clusterMode,guestMode,updateMode});
+  },{script,lang,clusterMode,guestMode,updateMode,fleetMode});
   await page.waitForFunction(()=>window.plugin&&plugin.zfsReadOnly&&!plugin.zfsReadOnly.refreshing);
   const proof=await page.evaluate(async()=>{
    const p=plugin,technical=p.down('#zfsm-technical-details'),audit=p.down('#zfsm-snapshot-audit'),services=p.down('#zfsm-service-details');
@@ -313,6 +323,31 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
    });
    assert.equal(errors.length,0,errors.join('\n'));
   }
+  if(fleetMode){
+   proof.fleet=await page.evaluate(async()=>{
+    const wait=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,20));}throw Error('Fleet dialog timeout');};
+    const button=plugin.down('#zfsm-fleet-open');if(button.hidden)throw Error('Root cluster manager hidden');button.handler();
+    const win=Ext.ComponentQuery.query('window').find(w=>w.down('#fleet-save'));
+    await wait(()=>win.down('grid').getStore().getCount()===2);
+    if(calls.some(c=>c.url.endsWith('/control-action')))throw Error('Opening status changed host');
+    if(win.getEl().dom.querySelector('img'))throw Error('Unescaped fleet status');
+    win.down('#fleet-target').setValue('430');
+    const save=win.down('#fleet-save'),before=calls.filter(c=>c.method==='POST').length;
+    const oldShow=Ext.Msg.show;Ext.Msg.show=()=>{};save.handler();Ext.Msg.show=oldShow;
+    if(calls.filter(c=>c.method==='POST').length!==before)throw Error('Unchecked policy saved');
+    win.down('#fleet-confirm').setValue(true);save.handler();
+    await wait(()=>calls.some(c=>c.url.endsWith('/control-action')));
+    const change=calls.filter(c=>c.url.endsWith('/control-action')).pop();const values=JSON.parse(change.params.payload);
+    if(values.scope!=='vm'||values.target!=='430'||JSON.parse(values.keep).daily!==3)throw Error('Retention scope changed');
+    if(calls.some(c=>c.params&&c.params.operation==='prune-apply'))throw Error('Saving a rule deleted snapshots');
+    win.down('#fleet-prune-preview').handler();
+    await wait(()=>calls.some(c=>c.params&&c.params.operation==='prune-preview'));
+    win.close();Proxmox.UserName='observer@pve';button.handler();
+    if(Ext.ComponentQuery.query('window').some(w=>w.down('#fleet-save')))throw Error('Observer opened manager');
+    return {readOnlyOpen:true,escapedStatus:true,confirmedRule:true,saveNeverPrunes:true,historicalPreviewSeparate:true,observerBlocked:true,fixtureOnly:true};
+   });
+   assert.equal(errors.length,0,errors.join('\n'));
+  }
   if(updateMode){
    proof.updates=await page.evaluate(async()=>{
     const wait=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,20));}throw Error('Update dialog timeout');};
@@ -339,6 +374,12 @@ const fs=require('fs'),path=require('path'),assert=require('assert'),{chromium}=
     return {cachedStatusReadOnly:true,checkDoesNotInstall:true,precheckRequired:true,checkboxRequired:true,singleConfirmedInstall:true,observerBlocked:true,fixtureOnly:true};
    });
    assert.equal(errors.length,0,errors.join('\n'));
+  }
+  if(fleetMode){
+   await page.evaluate(()=>{Proxmox.UserName='root@pam';plugin.down('#zfsm-fleet-open').handler();});
+   await page.waitForFunction(()=>Ext.ComponentQuery.query('window').some(w=>w.down('#fleet-save')&&w.down('grid').getStore().getCount()===2));
+   await page.screenshot({path:out+'/fleet-'+lang+'.png',fullPage:true});
+   await page.evaluate(()=>Ext.ComponentQuery.query('window').filter(w=>w.down('#fleet-save')).forEach(w=>w.close()));
   }
   await page.screenshot({path:out+'/rc9-'+lang+'.png',fullPage:true});
   results.push(proof);await page.close();

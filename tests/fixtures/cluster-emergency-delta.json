@@ -1,0 +1,17 @@
+{
+  "changes": [
+    {
+      "before": "    \"\"\"Exact per-target deletion, revalidates frozen plan under process lock.\"\"\"\n    with deletion_lock():\n",
+      "after": "    \"\"\"Exact per-target deletion, revalidates frozen plan under process lock.\"\"\"\n    if rescue and (Path('/usr/bin/pveversion').exists() or Path('/etc/pve/.members').exists()):\n        raise EmergencyError('Rescue-Modus auf einem PVE-Host gesperrt; native Schutzschicht darf nicht umgangen werden')\n    with deletion_lock():\n"
+    },
+    {
+      "before": "            guest_name=GUEST.fullmatch(row['dataset'].rsplit('/',1)[-1])\n            if guest_name and rescue:\n                raise EmergencyError('Gastdatentraeger im Rescue-Modus gesperrt')\n",
+      "after": "            guest_name=GUEST.fullmatch(row['dataset'].rsplit('/',1)[-1])\n            if rescue and (guest_name or re.match(r'^(?:vm|subvol)-[0-9]+-',row['dataset'].rsplit('/',1)[-1])):\n                raise EmergencyError('Gastdatentraeger im Rescue-Modus gesperrt')\n"
+    },
+    {
+      "before": "            # Holds/clones/races are further guarded by native ZFS itself.\n            try:runner(['/usr/sbin/zfs','destroy',item])\n            except EmergencyError as exc:\n",
+      "after": "            # Holds/clones/races are further guarded by native ZFS itself.\n            try:\n                if rescue:\n                    # The offline rescue executable has its own mounted-root\n                    # checks and cannot access a live pmxcfs cluster barrier.\n                    runner(['/usr/sbin/zfs','destroy',item])\n                else:\n                    runner(['/usr/bin/python3','-I','/usr/lib/pve-zfs-manager/zfsm_guard.py',\n                            'exec','--','destroy',item])\n            except EmergencyError as exc:\n"
+    }
+  ],
+  "base_sha256": "2d1d6b51c0a118996437992279f7cd77e2c30e85526c4b442d0b7bd07f218e25"
+}

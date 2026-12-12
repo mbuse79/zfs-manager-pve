@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-VERSION = '1.1.2'
+VERSION = '1.2.0~rc1'
 HERE = Path(__file__).resolve().parent
 
 def run(argv, **kw):
@@ -91,6 +91,30 @@ def package_lock(path=Path('/run/lock/pve-zfs-manager-install.lock')):
     finally:
         os.close(fd)
 
+@contextmanager
+def cluster_mutation(source):
+    """New installers share the exact same lease as API and timer writers."""
+    sys.path.insert(0,str(source))
+    import zfsm_control as control
+    token=os.environ.get('ZFSM_CLUSTER_LEASE')
+    if token:
+        if not re.fullmatch('[a-f0-9]{32}',token):raise RuntimeError('Invalid inherited cluster lease')
+        data=control.Files().read('mutation-lease.json')
+        if not data or data.get('id')!=token or data.get('status')!='held' or data.get('kind') not in ('deploy','update','rollback') or data.get('expires',0)<__import__('time').time():raise RuntimeError('Cluster deployment lease invalid')
+        control.quorum()
+        with control.integration_lock():yield
+    else:
+        manager=control.Lease()
+        with manager.hold('update') as lease:
+            os.environ['ZFSM_CLUSTER_LEASE']=lease['id']
+            try:
+                with control.integration_lock():
+                    manager.phase(lease['id'],'installing')
+                    yield
+                manager.phase(lease['id'],'checked')
+            finally:os.environ.pop('ZFSM_CLUSTER_LEASE',None)
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser()
     parser.add_argument('--check-only',action='store_true')
@@ -125,6 +149,9 @@ def main(argv=None):
         sys.path.insert(0,str(source))
         from zfsm_host_audit import discover
         audit=discover()
+        if (source/'zfsm_scheduler.py').is_file():
+            from zfsm_scheduler import activation_evidence
+            activation_evidence(strict_external=False)  # pure preview, before any package/config write
         a=audit['autosnap']
         if a['duplicate_labels'] or any(x['keep'] is None or x['label']=='unknown' for x in a['schedules']):
             raise RuntimeError('AutoSnap-Konflikt: Zeitpläne zuerst prüfen / Review conflicting or unknown AutoSnap schedules')
@@ -155,7 +182,7 @@ def main(argv=None):
         say('Prüfmodus erfolgreich; keine Änderungen.' if args.check_only else 'Vorprüfung erfolgreich.',
             'Check completed; no changes.' if args.check_only else 'Preflight completed.')
         if args.check_only: return 0
-        with package_lock():
+        with package_lock(), cluster_mutation(source):
             # Repeat every volatile guard immediately before applying the fixed plan.
             if output(['pveversion'])!=version or installed('pve-zfs-manager')!=current or competing()!=alternative:
                 raise RuntimeError('Host state changed; rerun / Hostzustand verändert; erneut prüfen')
@@ -166,11 +193,11 @@ def main(argv=None):
             simulate()
             # dpkg installs only verified local files; it never resolves additional packages.
             run(['dpkg','-i',*archives,str(deb)])
-        post_install_checks(args.lang)
-        from zfsm_cluster_cache import register
-        register(HERE)
-        say('Version 1.1.2 installiert. Bestehende Sicherheits- und Bereinigungseinstellungen bleiben erhalten.',
-            'Version 1.1.2 installed. Existing safety and cleanup settings are preserved.')
+            post_install_checks(args.lang)
+            from zfsm_cluster_cache import register
+            register(HERE)
+        say('Version 1.2.0~rc1 installiert. Bestehende Sicherheits- und Bereinigungseinstellungen bleiben erhalten.',
+            'Version 1.2.0~rc1 installed. Existing safety and cleanup settings are preserved.')
     return 0
 
 if __name__=='__main__':

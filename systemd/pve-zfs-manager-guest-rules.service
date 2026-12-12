@@ -1,5 +1,5 @@
 [Unit]
-Description=Apply explicitly saved guest AutoSnap exclusions
+Description=ZFSM guarded guest policies and approved cluster convergence
 After=pve-cluster.service
 
 [Service]
@@ -7,5 +7,5 @@ Type=oneshot
 User=root
 Group=root
 UMask=0077
-ExecStart=/usr/bin/python3 /usr/lib/pve-zfs-manager/zfsm_guest_rules.py reconcile
-TimeoutStartSec=120
+ExecStart=/usr/bin/python3 /usr/lib/pve-zfs-manager/zfsm_tick.py
+TimeoutStartSec=1200

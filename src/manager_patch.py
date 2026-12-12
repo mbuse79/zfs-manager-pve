@@ -21,6 +21,62 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
         }());
         var zfsLocale = zfsLanguage.indexOf('de') === 0 ? 'de-DE' : 'en-US';
         var zfsTDe = {
+            'Current': 'Aktuell',
+            'Unreachable': 'Nicht erreichbar',
+            'Package recovery required': 'Paketprüfung nötig',
+            'Installation missing': 'Installation fehlt',
+            'Update needed': 'Update nötig',
+            'Runtime drift': 'Dateiabweichung',
+            'Health check failed': 'Prüfung fehlgeschlagen',
+            'Newer version preserved': 'Neuere Version bleibt',
+            'Busy': 'Beschäftigt',
+            'Replication': 'Replikation',
+            'Policy compliance': 'Regeleinhaltung',
+            'Confirm': 'Bestätigen',
+            'Review the previous version and target node in the preview task log.': 'Die vorherige Version und den Zielknoten im Vorschauprotokoll prüfen.',
+            'Review the exact targets in the preview task log. This action cannot be undone.': 'Die exakten Ziele im Vorschauprotokoll prüfen. Diese Aktion kann nicht rückgängig gemacht werden.',
+            'overdue': 'überfällig',
+            'for review': 'zu prüfen',
+            'Cluster management': 'Clusterverwaltung',
+            'Confirm the displayed change first.': 'Die angezeigte Änderung zuerst bestätigen.',
+            'Saving rules never deletes existing snapshots. Zero disables creation for that category.': 'Das Speichern einer Regel löscht keine vorhandenen Snapshots. Null deaktiviert die Erstellung dieser Kategorie.',
+            'Scope': 'Geltungsbereich',
+            'Guest ID or dataset': 'Gast-ID oder Dataset',
+            'Preview ID': 'Vorschau-ID',
+            'Copy the preview ID from the task log': 'Vorschau-ID aus dem Aufgabenprotokoll übernehmen',
+            'Automatic rollout remains disabled until a signed release passes test-node validation and explicit approval.': 'Die automatische Verteilung bleibt bis zur Testknotenprüfung und ausdrücklichen Freigabe einer signierten Version deaktiviert.',
+            'Cluster overview': 'Clusterübersicht',
+            'Services / API': 'Dienste / API',
+            'Refresh checks all reachable nodes in the background. Task logs show previews, changes and failures.': 'Aktualisieren prüft alle erreichbaren Knoten im Hintergrund. Aufgabenprotokolle zeigen Vorschauen, Änderungen und Fehler.',
+            'Retention policies': 'Aufbewahrungsregeln',
+            'Save rule': 'Regel speichern',
+            'Preview historical cleanup': 'Altbestand prüfen',
+            'Apply reviewed cleanup': 'Geprüfte Bereinigung ausführen',
+            'Save global defaults': 'Globale Standardwerte speichern',
+            'Saved rules': 'Gespeicherte Regeln',
+            'Activation and releases': 'Aktivierung und Freigaben',
+            'Stage signed files in the root inbox. Validate the installed candidate on a test node before approving automatic rollout.': 'Signierte Dateien im Root-Eingangsordner bereitstellen. Vor automatischer Verteilung den installierten Kandidaten auf einem Testknoten prüfen.',
+            'Receipt file': 'Paketnachweis',
+            'Validation node': 'Testknoten',
+            'Rollback transaction': 'Rollback-Transaktion',
+            'Validate candidate': 'Kandidaten prüfen',
+            'Approve release': 'Version freigeben',
+            'Preview activation': 'Aktivierung prüfen',
+            'Activate reviewed schedules': 'Geprüfte Zeitpläne aktivieren',
+            'Preview rollback': 'Rollback prüfen',
+            'Apply reviewed rollback': 'Geprüften Rollback ausführen',
+            'I confirm the reviewed change.': 'Ich bestätige die geprüfte Änderung.',
+            'Align approved version': 'Freigegebene Version abgleichen',
+            'Approved version': 'Freigegebene Version',
+            'Automatic rollout enabled': 'Automatische Verteilung aktiv',
+            'Automatic rollout disabled': 'Automatische Verteilung deaktiviert',
+            'No approved release': 'Keine freigegebene Version',
+            'frequent': '15 Minuten',
+            'hourly': 'Stündlich',
+            'daily': 'Täglich',
+            'weekly': 'Wöchentlich',
+            'monthly': 'Monatlich',
+            'yearly': 'Jährlich',
             ' additional datasets hidden; enable Show all to display them.': ' weitere Datasets ausgeblendet; zum Einblenden Alle Datasets anzeigen aktivieren.',
             'Some selected snapshots are hidden. Show them before deleting.': 'Einige ausgewählte Snapshots sind ausgeblendet. Vor dem Löschen wieder einblenden.',
             'Loading ...': 'Wird geladen ...',
@@ -428,7 +484,7 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
             "Snapshot usage by dataset – read only": "Snapshot-Verbrauch nach Dataset · nur lesend",
             "Services and replication": "Dienste und Replikation",
             "Advanced cleanup settings": "Erweiterte Bereinigungseinstellungen",
-            "Version 1.1.2": "Version 1.1.2",
+            "Version 1.2.0~rc1": "Version 1.2.0~rc1",
             "Details": "Details",
             "Keep per dataset; observed total across all datasets.": "Vorgabe je Dataset · beobachtete Anzahl über alle Datasets.",
             "<p>Keep per dataset; observed total across all datasets.</p>": "<p>Vorgabe je Dataset · beobachtete Anzahl über alle Datasets.</p>",
@@ -591,6 +647,90 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
             });
             dangerWindow.show();
         };
+        var zfsmFleetWindow = function () {
+            if(typeof Proxmox==='undefined'||Proxmox.UserName!=='root@pam'){return;}
+            var base='/nodes/'+encodeURIComponent(nodename)+'/zfsmanager-ro/';
+            var fleetStatuses={compliant:'Current',offline:'Offline',unreachable:'Unreachable','no-approved-target':'No approved release','package-recovery-required':'Package recovery required',install:'Installation missing',update:'Update needed',repair:'Runtime drift',unhealthy:'Health check failed','newer-preserved':'Newer version preserved'};
+            var win,labels=['frequent','hourly','daily','weekly','monthly','yearly'];
+            var launch=function(op,payload,change,critical){
+                if(typeof Proxmox==='undefined'||Proxmox.UserName!=='root@pam'){return;}
+                if(change&&!win.down('#fleet-confirm').getValue()){
+                    zfsError(zfsL('Cluster management'),zfsL('Confirm the displayed change first.'));return;
+                }
+                if((op==='prune-apply'||op==='rollback')&&!critical){
+                    var details=safeZFSValue(zfsL(op==='rollback'?'Review the previous version and target node in the preview task log.':'Review the exact targets in the preview task log. This action cannot be undone.'))+'<br>'+safeZFSValue((payload.scope||'')+' '+(payload.target||''))+'<br>'+safeZFSValue(payload.plan||'');
+                    zfsCriticalWarning(zfsL(op==='rollback'?'Apply reviewed rollback':'Apply reviewed cleanup'),details,zfsL('Confirm'),function(){launch(op,payload,true,true);});return;
+                }
+                Proxmox.Utils.API2Request({url:base+'control-action',method:'POST',params:{operation:op,payload:JSON.stringify(payload||{}),confirm:change?1:0},
+                    success:function(r){Ext.create('PVE.window.TaskViewer',{upid:r.result.data,nodename:nodename}).show();},
+                    failure:function(r){zfsError(zfsL('Cluster management'),r.htmlStatus||'API error');}});
+            };
+            var keepValues=function(){var keep={};Ext.Array.each(labels,function(label){keep[label]=win.down('#fleet-'+label).getValue();});return JSON.stringify(keep);};
+            var policyPayload=function(){return {scope:win.down('#fleet-scope').getValue(),target:win.down('#fleet-target').getValue(),keep:keepValues()};};
+            var fields=[{xtype:'component',html:safeZFSValue(zfsL('Saving rules never deletes existing snapshots. Zero disables creation for that category.'))},
+                {xtype:'fieldcontainer',layout:'hbox',items:[
+                    {xtype:'combobox',itemId:'fleet-scope',fieldLabel:zfsL('Scope'),labelWidth:70,width:220,queryMode:'local',editable:false,value:'vm',store:['vm','lxc','dataset']},
+                    {xtype:'textfield',itemId:'fleet-target',fieldLabel:zfsL('Guest ID or dataset'),labelWidth:140,flex:1,margin:'0 0 0 12'}]}];
+            Ext.Array.each(labels,function(label){fields.push({xtype:'numberfield',itemId:'fleet-'+label,fieldLabel:zfsL(label),minValue:0,maxValue:10000,allowDecimals:false,value:label==='daily'?3:0});});
+            fields.push({xtype:'textfield',itemId:'fleet-plan',fieldLabel:zfsL('Preview ID'),anchor:'100%',emptyText:zfsL('Copy the preview ID from the task log')});
+            var nodes=Ext.create('Ext.data.Store',{fields:['node','reachable','version','build_id','action','healthy','time','pools','replication','policy_status','error']});
+            var rules=Ext.create('Ext.data.Store',{fields:['scope','frequent','hourly','daily','weekly','monthly','yearly']});
+            win=Ext.create('Ext.window.Window',{title:zfsL('Cluster management'),modal:true,width:Math.min(1400,window.innerWidth-40),height:Math.min(680,window.innerHeight-60),layout:'fit',
+                items:[{xtype:'tabpanel',items:[
+                    {xtype:'panel',title:zfsL('Cluster overview'),layout:'vbox',bodyPadding:10,items:[
+                        {xtype:'component',itemId:'fleet-state',margin:'0 0 10 0',html:safeZFSValue(zfsL('Automatic rollout remains disabled until a signed release passes test-node validation and explicit approval.'))},
+                        {xtype:'grid',store:nodes,flex:1,width:'100%',columns:[
+                            {text:zfsL('Node'),dataIndex:'node',width:100,renderer:safeZFSValue},
+                            {text:zfsL('Online'),dataIndex:'reachable',width:80,renderer:function(v){return safeZFSValue(zfsL(v?'Online':'Offline'));}},
+                            {text:zfsL('Installed version'),dataIndex:'version',width:140,renderer:safeZFSValue},
+                            {text:zfsL('Status'),dataIndex:'action',width:150,renderer:function(v){return safeZFSValue(zfsL(fleetStatuses[v]||v));}},
+                            {text:zfsL('Services / API'),dataIndex:'healthy',width:110,renderer:function(v){return v?'OK':'—';}},
+                            {text:zfsL('Pools and storage'),dataIndex:'pools',flex:1,minWidth:180,renderer:safeZFSValue},
+                            {text:zfsL('Replication'),dataIndex:'replication',width:100,renderer:function(v){return v?safeZFSValue(String((v.native_jobs||[]).length)+(v.busy&&v.busy.length?' · '+zfsL('Busy'):'')):'—';}},
+                            {text:zfsL('Policy compliance'),dataIndex:'policy_status',width:120,renderer:function(v){return v?safeZFSValue(String(v.overdue_categories||0)+' '+zfsL('overdue')+' / '+String(v.historical_categories_for_review||0)+' '+zfsL('for review')):'—';}},
+                            {text:zfsL('Last check'),dataIndex:'time',width:160,renderer:function(v){return v?safeZFSValue(new Date(v*1000).toLocaleString(zfsLocale)):'—';}},
+                            {text:zfsL('Errors'),dataIndex:'error',flex:1,minWidth:160,renderer:safeZFSValue}],
+                            listeners:{itemdblclick:function(view,row){Ext.Msg.show({title:safeZFSValue(row.get('node')),message:'<pre style="white-space:pre-wrap">'+safeZFSValue(JSON.stringify(row.data,null,2))+'</pre>',buttons:Ext.Msg.OK});}}},
+                        {xtype:'component',margin:'10 0 0 0',html:safeZFSValue(zfsL('Refresh checks all reachable nodes in the background. Task logs show previews, changes and failures.'))}]},
+                    {xtype:'panel',title:zfsL('Retention policies'),scrollable:true,bodyPadding:12,items:fields,
+                        bbar:[{text:zfsL('Save rule'),itemId:'fleet-save',handler:function(){launch('rule-save',policyPayload(),true);}},
+                            {text:zfsL('Preview historical cleanup'),itemId:'fleet-prune-preview',handler:function(){launch('prune-preview',policyPayload(),false);}},
+                            {text:zfsL('Apply reviewed cleanup'),itemId:'fleet-prune-apply',handler:function(){var p=policyPayload();p.plan=win.down('#fleet-plan').getValue();launch('prune-apply',p,true);}},
+                            {text:zfsL('Save global defaults'),handler:function(){launch('defaults-save',{keep:keepValues()},true);}}]},
+                    {xtype:'grid',title:zfsL('Saved rules'),store:rules,columns:[{text:zfsL('Scope'),dataIndex:'scope',flex:2,renderer:safeZFSValue}].concat(Ext.Array.map(labels,function(label){return {text:zfsL(label),dataIndex:label,flex:1};}))},
+                    {xtype:'panel',title:zfsL('Activation and releases'),bodyPadding:12,scrollable:true,defaults:{anchor:'100%'},items:[
+                        {xtype:'component',html:safeZFSValue(zfsL('Stage signed files in the root inbox. Validate the installed candidate on a test node before approving automatic rollout.'))},
+                        {xtype:'textfield',itemId:'fleet-receipt',fieldLabel:zfsL('Receipt file'),labelWidth:160,value:'/var/lib/pve-zfs-manager/inbox/receipt.json'},
+                        {xtype:'textfield',itemId:'fleet-testnode',fieldLabel:zfsL('Validation node'),labelWidth:160},
+                        {xtype:'textfield',itemId:'fleet-activation-plan',fieldLabel:zfsL('Preview ID'),labelWidth:160},
+                        {xtype:'textfield',itemId:'fleet-transaction',fieldLabel:zfsL('Rollback transaction'),labelWidth:160},
+                        {xtype:'fieldcontainer',layout:'hbox',items:[
+                            {xtype:'button',text:zfsL('Validate candidate'),handler:function(){launch('validate',{receipt:win.down('#fleet-receipt').getValue(),target:win.down('#fleet-testnode').getValue()},true);}},
+                            {xtype:'button',margin:'0 0 0 8',text:zfsL('Approve release'),handler:function(){launch('approve',{receipt:win.down('#fleet-receipt').getValue()},true);}}]},
+                        {xtype:'fieldcontainer',layout:'hbox',items:[
+                            {xtype:'button',text:zfsL('Preview activation'),itemId:'fleet-activate-preview',handler:function(){launch('activate-preview',{},false);}},
+                            {xtype:'button',margin:'0 0 0 8',text:zfsL('Activate reviewed schedules'),itemId:'fleet-activate',handler:function(){launch('activate',{plan:win.down('#fleet-activation-plan').getValue()},true);}}]},
+                        {xtype:'fieldcontainer',layout:'hbox',items:[
+                            {xtype:'button',text:zfsL('Preview rollback'),handler:function(){launch('rollback-preview',{target:win.down('#fleet-testnode').getValue(),transaction:win.down('#fleet-transaction').getValue()},false);}},
+                            {xtype:'button',margin:'0 0 0 8',text:zfsL('Apply reviewed rollback'),handler:function(){launch('rollback',{target:win.down('#fleet-testnode').getValue(),transaction:win.down('#fleet-transaction').getValue(),plan:win.down('#fleet-activation-plan').getValue()},true);}}]}]}]}],
+                bbar:[{xtype:'checkbox',itemId:'fleet-confirm',boxLabel:zfsL('I confirm the reviewed change.'),flex:1,listeners:{change:function(box,checked){var owner=box.up('window');owner.down('#fleet-align').setDisabled(!checked||!owner.hasApproved);}}},
+                    {text:zfsL('Refresh'),handler:function(){launch('refresh',{},false);}},
+                    {text:zfsL('Align approved version'),itemId:'fleet-align',disabled:true,handler:function(){launch('align',{},true);}},
+                    {text:zfsL('Close'),handler:function(){win.close();}}]});
+            var load=function(){
+                Proxmox.Utils.API2Request({url:base+'control-status',method:'GET',success:function(r){
+                    if(win.destroyed){return;}var data=r.result.data,status=data.status||{};
+                    nodes.loadData(status.nodes||[]);var saved=[];
+                    Ext.Object.each((data.rules||{}).rules||{},function(key,row){saved.push(Ext.apply({scope:key},row.keep));});rules.loadData(saved);
+                    var approved=data.approved;win.hasApproved=!!(approved&&approved.automatic);win.down('#fleet-align').setDisabled(!win.hasApproved||!win.down('#fleet-confirm').getValue());
+                    var summary=approved?(zfsL('Approved version')+': '+approved.meta.version+' · '+zfsL(approved.automatic?'Automatic rollout enabled':'Automatic rollout disabled')):zfsL('No approved release');
+                    win.down('#fleet-state').update(safeZFSValue(summary));
+                },failure:function(r){if(!win.destroyed){win.down('#fleet-state').update(safeZFSValue(r.htmlStatus||'API error'));}}});
+            };
+            win.on('show',function(){load();win.fleetTimer=setInterval(load,5000);});
+            win.on('destroy',function(){clearInterval(win.fleetTimer);});win.show();
+        };
+
         var zfsmClusterWindow = function () {
             var coordinator = (typeof Proxmox !== 'undefined' && Proxmox.NodeName) || nodename;
             var base = '/nodes/' + encodeURIComponent(coordinator) + '/zfsmanager-ro/';
@@ -775,7 +915,8 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                         var panel = btn.up('#zfsmanager-readonly');
                         if (panel && panel.zfsRefreshReadOnly) { panel.zfsRefreshReadOnly(); }
                     },
-                },{text:zfsL('Cluster installation'),itemId:'zfsm-cluster-open',iconCls:'fa fa-server',
+                },{text:zfsL('Cluster management'),itemId:'zfsm-fleet-open',iconCls:'fa fa-sitemap',hidden:typeof Proxmox==='undefined'||Proxmox.UserName!=='root@pam',handler:zfsmFleetWindow},
+                {text:zfsL('Cluster installation'),itemId:'zfsm-cluster-open',iconCls:'fa fa-server',
                     hidden:typeof Proxmox==='undefined'||Proxmox.UserName!=='root@pam',handler:zfsmClusterWindow},
                 {text:zfsL('ZFSM updates'),itemId:'zfsm-update-open',iconCls:'fa fa-download',handler:function(btn){zfsmUpdateWindow(btn.up('#zfsmanager-readonly'));}},
                 '->',{text:zfsL('Details'),iconCls:'fa fa-info-circle',handler:function(btn){
@@ -783,7 +924,7 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                     if(details){if(details.collapsed){details.expand();}else{details.collapse();}}
                 }}],
                 items: [
-                    {xtype:'component',html:'<span style="opacity:.75">'+safeZFSValue(nodename)+' · '+zfsL('Version 1.1.2')+'</span>'},
+                    {xtype:'component',html:'<span style="opacity:.75">'+safeZFSValue(nodename)+' · '+zfsL('Version 1.2.0~rc1')+'</span>'},
                     {xtype:'fieldset',itemId:'zfsm-pool-section',title:zfsL('Pools and storage'),collapsible:false,collapsed:false,padding:'8 10',layout:'anchor',
                      defaults:{anchor:'100%',margin:'0 0 6 0'},items:[
                     {

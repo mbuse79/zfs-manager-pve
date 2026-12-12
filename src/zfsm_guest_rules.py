@@ -145,7 +145,10 @@ def reconcile():
                 fresh=enrich(json.loads(run(['/usr/bin/python3',str(POLICY),'resolve','--dataset',ds,'--create'])))
                 if fresh!=row or not eligible(fresh,cluster_identities(),load()):raise ValueError('Guest or exclusion changed; retry later')
                 quorum()
-                run(['/usr/sbin/zfs','set',*[p+'=false' for p in PROPS],ds]);done.append(ds)
+                # The common guard rechecks quorum, native ownership, active
+                # replication and the native guest migration lock at execution.
+                run(['/usr/bin/python3','-I','/usr/lib/pve-zfs-manager/zfsm_guard.py',
+                     'exec','--','set',*[p+'=false' for p in PROPS],ds]);done.append(ds)
         except Exception as exc:
             raise RuntimeError('Reconciliation stopped; completed='+json.dumps(done)+'; failed/unknown='+str(row.get('dataset'))+'; '+str(exc)) from exc
         return {'changed':done,'rules':len(rules)}
