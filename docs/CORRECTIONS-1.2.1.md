@@ -1,6 +1,12 @@
-# ZFSM 1.2.1~test2 / Korrekturstand
+# ZFSM 1.2.1~test3 / Korrekturstand
 
 Test candidate; not a new stable release. A successful package/integration check of 1.2.0 did not prove automatic snapshot creation worked.
+
+## Test 3: recovery preview member order
+
+Recovery evidence now sorts member records by node name before generating and rechecking the preview digest. Previously, a different quorum member enumeration order could invalidate an immediate preview despite unchanged state. Every substantive field remains part of the digest; changed versions, health, lease state, live transactions and package audits are still checked.
+
+For installations blocked before this update, `tools/recover_ordered_preview.py` runs the existing recovery path with ordering normalized in its own process. It requires root, the exact expected lease ID, the original owner node, explicit confirmation and healthy nodes. It obtains a new preview and rechecks immediately. It never overwrites installed source files, removes lock files, stops services or ignores changed evidence.
 
 ## Test 2: systemd templates
 

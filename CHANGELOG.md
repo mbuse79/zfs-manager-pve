@@ -1,4 +1,4 @@
-# 1.2.1~test2 — correction candidate
+# 1.2.1~test3 — correction candidate
 
 Unset AutoSnap properties/restoration, isolated scheduler groups, controlled lock contention and independent custom creation intervals. See [correction and migration notes](docs/CORRECTIONS-1.2.1.md). Existing replication protection remains enabled.
 

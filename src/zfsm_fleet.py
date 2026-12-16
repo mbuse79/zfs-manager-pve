@@ -206,7 +206,7 @@ def recovery_evidence(transport=send,files=None):
         probe=transport(node['name'],'recovery-probe',{'lease':lease})
         if probe.get('transaction_active') or probe.get('owner_alive') or probe.get('audit'):raise ctl.ControlError('Live/unfinished transaction still present: '+node['name'])
         nodes.append({'node':node['name'],'version':probe.get('version'),'healthy':probe.get('healthy'),'build_id':probe.get('build_id')})
-    return {'lease':lease,'nodes':nodes}
+    return {'lease':lease,'nodes':sorted(nodes,key=lambda row:row['node'])}
 
 
 def recovery_preview():return ctl.private_preview('fleet-recovery',recovery_evidence())
