@@ -96,7 +96,7 @@ def activate(plan,enable_policies=True):
         changed=[];files=ctl.Files();before=policies.load(files)
         local_files=ctl.Files(Path('/var/lib/pve-zfs-manager/scheduler'));old_local=local_files.read('local.json',{})
         try:
-            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            ctl.exclusive_nonblocking(fd,'retention schedule lock')
             changes={}
             for row in evidence['changes']:
                 path=resolver._safe_path(Path('/'),'/'+row['path'])
@@ -134,34 +134,57 @@ def dispatch(argv):
     local=ctl.Files(Path('/var/lib/pve-zfs-manager/scheduler')).read('local.json')
     if not local or not local.get('enabled'):raise ctl.ControlError('Guarded scheduler not activated on this node')
     if args.keep==0:return {'created':[],'deleted':[]}
-    data=policies.load();ev=native.evidence();created=[];deleted=[]
+    data=policies.load();ev=native.evidence();created=[];deleted=[];errors=[];deferred=[]
     if data['defaults'] is not None:args.keep=data['defaults'][args.label]
     if args.keep==0:return {'created':[],'deleted':[]}
     if ev['external']:raise ctl.ControlError('Unreviewed external replication overlap')
     with ctl.Lease().hold('global-autosnap') as lease:
         groups={}
+        # Establish complete guest groups before inspecting properties. If one
+        # selected disk fails inspection, do not silently snapshot its siblings.
         for ds in ev['datasets']:
-            name=ds['name'];role=native.classify(name,ev)
-            if role['role'] not in ('active','host-data') or policies.policy_for(name,ev,data):continue
-            values=policies.properties(name)
-            if values['com.sun:auto-snapshot']['value']=='false' or values['com.sun:auto-snapshot:'+args.label]['value']=='false':continue
-            key=role.get('guest','dataset')+':'+str(role.get('vmid',ds['guid']))
-            groups.setdefault(key,[]).append(name)
-        for datasets in groups.values():
-            slot=policies.bucket(args.label,time.time());rows={ds:policies.snapshot_rows(ds) for ds in datasets}
-            exists=[any(s['generation']==local['generation'] and s['bucket']==args.label+':'+slot for s in r) for r in rows.values()]
-            if any(exists) and not all(exists):raise ctl.ControlError('Incomplete global snapshot group requires review')
-            if not all(exists):
-                stamp=time.strftime('%Y%m%d-%H%M%S',time.gmtime());snap='zfs-auto-snap_'+args.label+'-'+stamp+'-zfsm-'+local['generation'][:8]
-                policies.create_group(datasets,snap,local['generation'],args.label,slot,lease=lease)
-                created.extend(ds+'@'+snap for ds in datasets)
-            keep=dict.fromkeys(policies.LABELS,0);keep[args.label]=args.keep
-            rule={**local,'keep':keep}
-            for ds in datasets:
-                if native.external_prune_protected(ds,ev):continue
-                for snap in policies.automatic_prune(policies.snapshot_rows(ds),rule):
-                    safety.execute(['destroy',snap['name']],lease=lease,managed_policy=local['generation']);deleted.append(snap['name'])
-    return {'created':created,'deleted':deleted}
+            name=ds['name']
+            try:
+                role=native.classify(name,ev)
+                if role['role'] not in ('active','host-data'):continue
+                key=role.get('guest','dataset')+':'+str(role.get('vmid',ds['guid']))
+                groups.setdefault(key,[]).append(name)
+            except Exception as exc:errors.append({'dataset':name,'phase':'classification','error':str(exc)})
+        for key,members in groups.items():
+            datasets=[];phase='selection'
+            try:
+                selected=[]
+                for name in members:
+                    if policies.policy_for(name,ev,data):continue
+                    values=policies.properties(name)
+                    if values['com.sun:auto-snapshot']['value']=='false' or values['com.sun:auto-snapshot:'+args.label]['value']=='false':continue
+                    selected.append(name)
+                datasets=selected
+                if not datasets:continue
+                phase='inventory'
+                slot=policies.bucket(args.label,time.time());rows={ds:policies.snapshot_rows(ds) for ds in datasets}
+                exists=[any(s['generation']==local['generation'] and s['bucket']==args.label+':'+slot for s in r) for r in rows.values()]
+                if any(exists) and not all(exists):raise ctl.ControlError('Incomplete global snapshot group requires review')
+                if not all(exists):
+                    phase='creation'
+                    stamp=time.strftime('%Y%m%d-%H%M%S',time.gmtime());snap='zfs-auto-snap_'+args.label+'-'+stamp+'-zfsm-'+local['generation'][:8]
+                    result=policies.create_group(datasets,snap,local['generation'],args.label,slot,lease=lease)
+                    created.extend(result['completed'])
+                phase='retention'
+                keep=dict.fromkeys(policies.LABELS,0);keep[args.label]=args.keep
+                rule={**local,'keep':keep}
+                for ds in datasets:
+                    if native.external_prune_protected(ds,ev):continue
+                    for snap in policies.automatic_prune(policies.snapshot_rows(ds),rule):
+                        safety.execute(['destroy',snap['name']],lease=lease,managed_policy=local['generation']);deleted.append(snap['name'])
+            except ctl.BusyError as exc:deferred.append({'scope':key,'datasets':members,'phase':phase,'reason':str(exc)})
+            except Exception as exc:
+                created.extend(getattr(exc,'completed',[]))
+                errors.append({'scope':key,'datasets':members,'phase':phase,'error':str(exc)})
+    result={'created':created,'deleted':deleted}
+    if errors:result['errors']=errors
+    if deferred:result['deferred_groups']=deferred
+    return result
 
 
 def bootstrap():

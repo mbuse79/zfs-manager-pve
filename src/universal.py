@@ -36,7 +36,7 @@ import manager_patch_rc6
 import previous_patch
 import patch_nav
 
-VERSION = '1.2.0-cluster-installer'
+VERSION = '1.2.1~test1-cluster-installer'
 COMPATIBLE = re.compile(r'^pve-manager/(?:9\.[0-9]+\.[0-9]+)/')
 # SHA256 of stock 9.1.1 files reported by the fresh pvetest2 node on 2026-10-23.
 # Guard against unexpected customizations despite compatible-looking navigation anchors.
@@ -757,7 +757,7 @@ class Installer:
             try:
                 with control.Lease().hold('integration-reconcile'), control.integration_lock():
                     self.repair()
-            except control.ControlError as exc:
+            except control.BusyError as exc:
                 print('INFO: Cluster mutation busy; integration repair deferred: '+str(exc))
                 return
         else:
@@ -800,6 +800,7 @@ class Installer:
 
 
 def main(argv):
+    import zfsm_control as control
     if (len(argv)!=2 or argv[1] not in ('precheck','check','install','status','repair','repair-force','reconcile','uninstall','rollback')):
         print('Aufruf: python3 universal.py precheck|check|install|status|repair|reconcile|uninstall|rollback',file=sys.stderr)
         return 2
@@ -819,7 +820,7 @@ def main(argv):
             print('PASS: '+version+' | GUI: '+gui+' | API: '+node+' (keine Änderung)')
         else:getattr(installer,argv[1])()
         return 0
-    except (InstallError,OSError,ValueError,subprocess.SubprocessError) as e:
+    except (InstallError,control.ControlError,OSError,ValueError,subprocess.SubprocessError) as e:
         print('STOPP: '+str(e),file=sys.stderr)
         return 1
 

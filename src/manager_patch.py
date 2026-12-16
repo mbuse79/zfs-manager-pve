@@ -49,6 +49,16 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
             'Services / API': 'Dienste / API',
             'Refresh checks all reachable nodes in the background. Task logs show previews, changes and failures.': 'Aktualisieren prüft alle erreichbaren Knoten im Hintergrund. Aufgabenprotokolle zeigen Vorschauen, Änderungen und Fehler.',
             'Retention policies': 'Aufbewahrungsregeln',
+            'Create snapshots': 'Snapshots erstellen',
+            'Every': 'Alle',
+
+            'minutes': 'Minuten', 'hours': 'Stunden', 'days': 'Tage',
+            'weeks': 'Wochen', 'months': 'Monate', 'years': 'Jahre',
+            'No creation': 'Keine Erstellung',
+            'Creation interval and retention are independent. Saving never deletes existing snapshots.': 'Erstellungsintervall und Aufbewahrung sind unabhängig. Speichern löscht keine vorhandenen Snapshots.',
+            'Enabled creation requires at least one retained snapshot and a valid interval.': 'Aktivierte Erstellung benötigt mindestens einen aufzubewahrenden Snapshot und ein gültiges Intervall.',
+            'Save global retention defaults': 'Globale Aufbewahrungswerte speichern',
+            'Custom intervals apply to individual rules; global defaults change retention counts only.': 'Freie Intervalle gelten je Einzelregel; globale Vorgaben ändern nur die Aufbewahrungszahlen.',
             'Save rule': 'Regel speichern',
             'Preview historical cleanup': 'Altbestand prüfen',
             'Apply reviewed cleanup': 'Geprüfte Bereinigung ausführen',
@@ -484,7 +494,7 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
             "Snapshot usage by dataset – read only": "Snapshot-Verbrauch nach Dataset · nur lesend",
             "Services and replication": "Dienste und Replikation",
             "Advanced cleanup settings": "Erweiterte Bereinigungseinstellungen",
-            "Version 1.2.0": "Version 1.2.0",
+            "Version 1.2.1~test1": "Version 1.2.1~test1",
             "Details": "Details",
             "Keep per dataset; observed total across all datasets.": "Vorgabe je Dataset · beobachtete Anzahl über alle Datasets.",
             "<p>Keep per dataset; observed total across all datasets.</p>": "<p>Vorgabe je Dataset · beobachtete Anzahl über alle Datasets.</p>",
@@ -667,14 +677,31 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
             };
             var keepValues=function(){var keep={};Ext.Array.each(labels,function(label){keep[label]=win.down('#fleet-'+label).getValue();});return JSON.stringify(keep);};
             var policyPayload=function(){return {scope:win.down('#fleet-scope').getValue(),target:win.down('#fleet-target').getValue(),keep:keepValues()};};
-            var fields=[{xtype:'component',html:safeZFSValue(zfsL('Saving rules never deletes existing snapshots. Zero disables creation for that category.'))},
+            var fields=[{xtype:'component',html:safeZFSValue(zfsL('Creation interval and retention are independent. Saving never deletes existing snapshots.'))},
                 {xtype:'fieldcontainer',layout:'hbox',items:[
                     {xtype:'combobox',itemId:'fleet-scope',fieldLabel:zfsL('Scope'),labelWidth:70,width:220,queryMode:'local',editable:false,value:'vm',store:['vm','lxc','dataset']},
                     {xtype:'textfield',itemId:'fleet-target',fieldLabel:zfsL('Guest ID or dataset'),labelWidth:140,flex:1,margin:'0 0 0 12'}]}];
-            Ext.Array.each(labels,function(label){fields.push({xtype:'numberfield',itemId:'fleet-'+label,fieldLabel:zfsL(label),minValue:0,maxValue:10000,allowDecimals:false,value:label==='daily'?3:0});});
+            var defaultUnits={frequent:'minutes',hourly:'hours',daily:'days',weekly:'weeks',monthly:'months',yearly:'years'};
+            var units=['minutes','hours','days','weeks','months','years'];
+            Ext.Array.each(labels,function(label){fields.push({xtype:'fieldcontainer',fieldLabel:zfsL(label),labelWidth:100,layout:'hbox',items:[
+                {xtype:'checkbox',itemId:'fleet-create-'+label,boxLabel:zfsL('Create snapshots'),width:165,checked:label==='daily'},
+                {xtype:'numberfield',itemId:'fleet-every-'+label,fieldLabel:zfsL('Every'),labelWidth:40,width:150,minValue:1,maxValue:10000,allowDecimals:false,allowBlank:false,value:label==='frequent'?15:1},
+                {xtype:'combobox',itemId:'fleet-unit-'+label,width:135,margin:'0 0 0 8',queryMode:'local',editable:false,value:defaultUnits[label],displayField:'text',valueField:'id',store:{fields:['id','text'],data:Ext.Array.map(units,function(unit){return {id:unit,text:zfsL(unit)};})}},
+                {xtype:'numberfield',itemId:'fleet-'+label,fieldLabel:zfsL('Keep'),labelWidth:70,width:200,margin:'0 0 0 16',minValue:0,maxValue:10000,allowDecimals:false,allowBlank:false,value:label==='daily'?3:0}]});});
+            fields.push({xtype:'component',margin:'8 0',html:safeZFSValue(zfsL('Custom intervals apply to individual rules; global defaults change retention counts only.'))});
+            var rulePayload=function(){
+                var payload=policyPayload(),schedule={},valid=true;
+                Ext.Array.each(labels,function(label){
+                    var enabled=win.down('#fleet-create-'+label).getValue(),period=win.down('#fleet-every-'+label),keep=win.down('#fleet-'+label);
+                    if(!period.isValid()||!keep.isValid()||(enabled&&keep.getValue()<1)){valid=false;}
+                    schedule[label]={enabled:!!enabled,every:period.getValue(),unit:win.down('#fleet-unit-'+label).getValue()};
+                });
+                if(!valid){zfsError(zfsL('Retention policies'),zfsL('Enabled creation requires at least one retained snapshot and a valid interval.'));return null;}
+                payload.schedule=JSON.stringify(schedule);return payload;
+            };
             fields.push({xtype:'textfield',itemId:'fleet-plan',fieldLabel:zfsL('Preview ID'),anchor:'100%',emptyText:zfsL('Copy the preview ID from the task log')});
             var nodes=Ext.create('Ext.data.Store',{fields:['node','reachable','version','build_id','action','healthy','time','pools','replication','policy_status','error']});
-            var rules=Ext.create('Ext.data.Store',{fields:['scope','frequent','hourly','daily','weekly','monthly','yearly']});
+            var rules=Ext.create('Ext.data.Store',{fields:['scope','frequent','hourly','daily','weekly','monthly','yearly','schedule','rule_data']});
             win=Ext.create('Ext.window.Window',{title:zfsL('Cluster management'),modal:true,width:Math.min(1400,window.innerWidth-40),height:Math.min(680,window.innerHeight-60),layout:'fit',
                 items:[{xtype:'tabpanel',items:[
                     {xtype:'panel',title:zfsL('Cluster overview'),layout:'vbox',bodyPadding:10,items:[
@@ -693,11 +720,15 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                             listeners:{itemdblclick:function(view,row){Ext.Msg.show({title:safeZFSValue(row.get('node')),message:'<pre style="white-space:pre-wrap">'+safeZFSValue(JSON.stringify(row.data,null,2))+'</pre>',buttons:Ext.Msg.OK});}}},
                         {xtype:'component',margin:'10 0 0 0',html:safeZFSValue(zfsL('Refresh checks all reachable nodes in the background. Task logs show previews, changes and failures.'))}]},
                     {xtype:'panel',title:zfsL('Retention policies'),scrollable:true,bodyPadding:12,items:fields,
-                        bbar:[{text:zfsL('Save rule'),itemId:'fleet-save',handler:function(){launch('rule-save',policyPayload(),true);}},
+                        bbar:[{text:zfsL('Save rule'),itemId:'fleet-save',handler:function(){var payload=rulePayload();if(payload){launch('rule-save',payload,true);}}},
                             {text:zfsL('Preview historical cleanup'),itemId:'fleet-prune-preview',handler:function(){launch('prune-preview',policyPayload(),false);}},
                             {text:zfsL('Apply reviewed cleanup'),itemId:'fleet-prune-apply',handler:function(){var p=policyPayload();p.plan=win.down('#fleet-plan').getValue();launch('prune-apply',p,true);}},
-                            {text:zfsL('Save global defaults'),handler:function(){launch('defaults-save',{keep:keepValues()},true);}}]},
-                    {xtype:'grid',title:zfsL('Saved rules'),store:rules,columns:[{text:zfsL('Scope'),dataIndex:'scope',flex:2,renderer:safeZFSValue}].concat(Ext.Array.map(labels,function(label){return {text:zfsL(label),dataIndex:label,flex:1};}))},
+                            {text:zfsL('Save global retention defaults'),handler:function(){launch('defaults-save',{keep:keepValues()},true);}}]},
+                    {xtype:'grid',title:zfsL('Saved rules'),store:rules,columns:[{text:zfsL('Scope'),dataIndex:'scope',flex:2,renderer:safeZFSValue}].concat(Ext.Array.map(labels,function(label){return {text:zfsL(label),dataIndex:label,flex:1,renderer:function(value,meta,record){var spec=(record.get('schedule')||{})[label];return safeZFSValue(String(value)+(spec?' · '+(spec.enabled?zfsL('Every')+' '+spec.every+' '+zfsL(spec.unit):zfsL('No creation')):''));}};})),listeners:{itemdblclick:function(view,record){
+                        var rule=record.get('rule_data')||{};win.down('#fleet-scope').setValue(rule.kind||'vm');win.down('#fleet-target').setValue(String(rule.vmid||rule.dataset||''));
+                        Ext.Array.each(labels,function(label){var spec=(rule.schedule||{})[label]||{enabled:rule.keep[label]>0,every:label==='frequent'?15:1,unit:defaultUnits[label]};win.down('#fleet-'+label).setValue(rule.keep[label]);win.down('#fleet-create-'+label).setValue(spec.enabled);win.down('#fleet-every-'+label).setValue(spec.every);win.down('#fleet-unit-'+label).setValue(spec.unit);});
+                        win.down('tabpanel').setActiveTab(1);
+                    }}},
                     {xtype:'panel',title:zfsL('Activation and releases'),bodyPadding:12,scrollable:true,defaults:{anchor:'100%'},items:[
                         {xtype:'component',html:safeZFSValue(zfsL('Stage signed files in the root inbox. Validate the installed candidate on a test node before approving automatic rollout.'))},
                         {xtype:'textfield',itemId:'fleet-receipt',fieldLabel:zfsL('Receipt file'),labelWidth:160,value:'/var/lib/pve-zfs-manager/inbox/receipt.json'},
@@ -721,7 +752,7 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                 Proxmox.Utils.API2Request({url:base+'control-status',method:'GET',success:function(r){
                     if(win.destroyed){return;}var data=r.result.data,status=data.status||{};
                     nodes.loadData(status.nodes||[]);var saved=[];
-                    Ext.Object.each((data.rules||{}).rules||{},function(key,row){saved.push(Ext.apply({scope:key},row.keep));});rules.loadData(saved);
+                    Ext.Object.each((data.rules||{}).rules||{},function(key,row){saved.push(Ext.apply({scope:key,schedule:row.schedule,rule_data:row},row.keep));});rules.loadData(saved);
                     var approved=data.approved;win.hasApproved=!!(approved&&approved.automatic);win.down('#fleet-align').setDisabled(!win.hasApproved||!win.down('#fleet-confirm').getValue());
                     var summary=approved?(zfsL('Approved version')+': '+approved.meta.version+' · '+zfsL(approved.automatic?'Automatic rollout enabled':'Automatic rollout disabled')):zfsL('No approved release');
                     win.down('#fleet-state').update(safeZFSValue(summary));
@@ -924,7 +955,7 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                     if(details){if(details.collapsed){details.expand();}else{details.collapse();}}
                 }}],
                 items: [
-                    {xtype:'component',html:'<span style="opacity:.75">'+safeZFSValue(nodename)+' · '+zfsL('Version 1.2.0')+'</span>'},
+                    {xtype:'component',html:'<span style="opacity:.75">'+safeZFSValue(nodename)+' · '+zfsL('Version 1.2.1~test1')+'</span>'},
                     {xtype:'fieldset',itemId:'zfsm-pool-section',title:zfsL('Pools and storage'),collapsible:false,collapsed:false,padding:'8 10',layout:'anchor',
                      defaults:{anchor:'100%',margin:'0 0 6 0'},items:[
                     {

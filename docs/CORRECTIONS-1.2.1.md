@@ -1,0 +1,26 @@
+# ZFSM 1.2.1~test1 / Korrekturstand
+
+Test candidate; not a new stable release. A successful package/integration check of 1.2.0 did not prove automatic snapshot creation worked.
+
+## Changes / Änderungen
+
+- Unset AutoSnap user properties are accepted only as the genuine `- / -` pair. Restoration preserves absence using `zfs inherit`; received and local values retain their own restoration semantics. The complete restoration plan is validated before writing.
+- The global scheduler handles each guest/dataset group independently. A failed disk rejects its whole guest group; healthy groups continue. Partial multi-pool creation is reported without rollback, and a failed creation is never followed by pruning that group.
+- Ordinary live flock/native lock or mutation-lease competition is deferred until the next existing scheduled run. Expired or uncertain leases still require evidence and recovery; this update deletes no locks and terminates no live processes to obtain a lock.
+- Creation is independent of retention in individual VM, LXC and dataset rules: each category has an enabled switch, positive integer interval (1–10000), unit (minutes/hours/days/weeks/months/years), and its own keep count. Examples: every 30 minutes, keep 4; every 6 hours, keep 8. Enabled creation requires keep >= 1. Disabling creation can retain a positive count.
+- Existing 30-second worker runs custom intervals. No additional cronjob or pruning service. Fixed UTC periods align to epoch boundaries; weeks begin Monday, months/years use calendar boundaries. The next worker run creates at most one snapshot group for the current period, without backfilling missed periods.
+- Existing global cron intervals remain unchanged. Global retention defaults still configure counts only; free periods belong to individual rules.
+- Native/ZFSMR/Bashclub replication, holds, clones, bookmarks and passive target protection remain in force. Unknown external replication is an error, not ordinary contention.
+- Rollout ignores changing observation timestamps, while preserving identity, build, health, replication/activity and package-state rechecks. Live lease contention does not quarantine an untouched candidate; a failed/unknown installation still stops distribution.
+
+## Upgrade and testing / Aktualisierung
+
+Install the complete verified package, never overwrite installed Python files manually. Upgrade **all cluster members to this correction build before saving custom creation intervals**. Existing schema-1 rules retain their previous behavior without being rewritten by read-only checks. Saving an explicit creation schedule migrates rules to schema 2; old 1.2.0 workers intentionally reject schema 2 rather than silently ignore custom intervals. Do not downgrade workers after this migration. Keep the prior configuration backup for any separately reviewed rollback.
+
+Saving a rule never deletes historical snapshots. Automatic pruning remains limited to the current policy generation. Historical cleanup requires its separate preview and explicit confirmation. Existing exclusions and rules are retained; installing this build does not enable new rules or emergency cleanup.
+
+Automated fixtures and real ExtJS browser tests are not production/PVE replication validation. The operator must verify actual creation, unchanged replication and all-node convergence after installation. No lock-repair helper accompanies this correction.
+
+## Deutsche Bedienhinweise
+
+Unter Clusterverwaltung → Aufbewahrungsregeln lassen sich „Snapshots erstellen“, „Alle“, Zeiteinheit und „Behalten“ getrennt einstellen. Erst alle Clusterknoten aktualisieren, dann freie Zeitabstände speichern. Regel speichern löst keine rückwirkende Löschung aus. Historische Bereinigung bleibt eine getrennte, bestätigungspflichtige Aktion.

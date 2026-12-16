@@ -22,6 +22,19 @@ ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LANG':'C.UTF-8','PYTHONNOUSERSITE':
 MAX_JSON=2_000_000
 
 class ControlError(RuntimeError):pass
+class BusyError(ControlError):
+    """Ordinary live contention; defer without changing any existing lock."""
+class RecoveryRequired(ControlError):
+    """Uncertain/expired state needs evidence; never infer an orphan or steal."""
+
+
+def exclusive_nonblocking(fd,resource):
+    import fcntl
+    try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError as exc:raise BusyError(resource+' busy; retry on the next scheduled run') from exc
+
+
+def deferred(error):return {'deferred':True,'reason':str(error),'retry':'next scheduled run'}
 
 
 def canonical(value):return json.dumps(value,sort_keys=True,separators=(',',':'),ensure_ascii=True)
@@ -90,7 +103,7 @@ def cluster_lock(domain='control',timeout=10):
         try:
             m=os.fstat(fd)
             if not stat.S_ISREG(m.st_mode) or m.st_uid!=0 or m.st_mode&0o077:raise ControlError('Unsafe local lock')
-            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);yield
+            exclusive_nonblocking(fd,'local cluster lock');yield
         finally:os.close(fd)
         return
     code=r'''use strict; use warnings; use PVE::Cluster;
@@ -103,8 +116,11 @@ PVE::Cluster::cfs_lock_domain('zfsm-'.$ARGV[0],10,sub {
     try:
         ready,_,_=select.select([p.stdout],[],[],timeout+5)
         if not ready or p.stdout.readline()!='READY\n':
-            detail=p.stderr.read()[-2000:] if p.poll() is not None else 'lock acquisition timed out'
-            raise ControlError('Cluster lock unavailable: '+detail)
+            try:p.wait(timeout=2)
+            except subprocess.TimeoutExpired:raise ControlError('Cluster lock acquisition outcome unavailable')
+            detail=p.stderr.read()[-2000:]
+            error=BusyError if 'lock request timeout' in detail and 'no quorum' not in detail.lower() else ControlError
+            raise error('Cluster lock unavailable: '+detail)
         acquired=True
         yield
     finally:
@@ -147,7 +163,8 @@ class Lease:
             current=self.files.read('mutation-lease.json')
             if current and current.get('status') in ('held','recovery_required'):
                 # No automatic takeover while a package or ZFS write could still run.
-                raise ControlError('Mutation lease busy or recovery required: '+str(current.get('id')))
+                error=BusyError if current.get('status')=='held' and current.get('expires',0)>self.clock() else RecoveryRequired
+                raise error('Mutation lease busy or recovery required: '+str(current.get('id')))
             data={'id':ident,'owner':node_name(),'pid':os.getpid(),'kind':kind,'targets':list(targets),'phase':'checking','status':'held','process_start':Path('/proc/self/stat').read_text().split(') ',1)[1].split()[19],'created':int(self.clock()),'expires':int(self.clock())+ttl}
             self.files.write('mutation-lease.json',data)
         return data
@@ -211,7 +228,7 @@ def integration_lock():
             fd=os.open(path,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600);stack.callback(os.close,fd)
             m=os.fstat(fd)
             if not stat.S_ISREG(m.st_mode) or m.st_uid!=0 or m.st_mode&0o022:raise ControlError('Unsafe shared integration lock')
-            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            exclusive_nonblocking(fd,'shared integration lock')
         yield
 
 
