@@ -18,6 +18,7 @@ import sys
 import tempfile
 
 from zfsm_guest_identity import cluster_identities, config_identity
+import zfsm_control as ctl
 
 RULES=Path('/etc/pve/priv/zfsm-guest-exclusions.json')
 POLICY=Path('/usr/local/libexec/pve-zfs-manager/guest_policy.py')
@@ -26,7 +27,10 @@ PROPS=['com.sun:auto-snapshot']+['com.sun:auto-snapshot:'+x for x in ('frequent'
 
 
 def run(args):
-    cp=subprocess.run(args,capture_output=True,text=True,timeout=30,check=True,env={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LANG':'C'})
+    try:cp=subprocess.run(args,capture_output=True,text=True,timeout=30,check=True,env={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LANG':'C'})
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode==75:raise ctl.BusyError((exc.stderr or 'Guest mutation busy').strip()) from exc
+        raise
     if len(cp.stdout)>2000000:raise ValueError('Excessive guest inventory')
     return cp.stdout
 
@@ -111,7 +115,7 @@ def local_lock():
     try:
         st=os.fstat(fd)
         if st.st_uid!=0 or not stat.S_ISREG(st.st_mode) or st.st_mode&0o077:raise ValueError('Unsafe guest lock')
-        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);yield
+        ctl.exclusive_nonblocking(fd,'local guest rules lock');yield
     finally:os.close(fd)
 
 
@@ -149,6 +153,7 @@ def reconcile():
                 # replication and the native guest migration lock at execution.
                 run(['/usr/bin/python3','-I','/usr/lib/pve-zfs-manager/zfsm_guard.py',
                      'exec','--','set',*[p+'=false' for p in PROPS],ds]);done.append(ds)
+        except ctl.BusyError as exc:return {**ctl.deferred(exc),'changed':done,'rules':len(rules)}
         except Exception as exc:
             raise RuntimeError('Reconciliation stopped; completed='+json.dumps(done)+'; failed/unknown='+str(row.get('dataset'))+'; '+str(exc)) from exc
         return {'changed':done,'rules':len(rules)}

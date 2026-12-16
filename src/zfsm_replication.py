@@ -108,7 +108,8 @@ def external_overlap(root=Path('/'),runner=command):
     import zfsm_external
     for folder in zfsm_external.systemd_locations(root):
         for p in folder.glob('*.service'):
-            if re.search(r'(zsync|zfs-replication|zrm-)',p.name,re.I):products.append(p.name)
+            if re.search(r'(zfs-replication|zrm-)',p.name,re.I):products.append(p.name)
+    products.extend(zfsm_external.service_units(root,runner))
     return sorted(set(products))
 
 
@@ -215,7 +216,9 @@ def check(dataset,action,ev,snapshot=None,allow_passive_exclude=False):
         if action=='rollback' or not independent_auto:raise ControlError('External replication source chain protected')
     if ev.get('external_adapter',{}).get('unknown') and action in ('delete','rollback','prune'):raise ControlError('Unresolved external replication scope')
     reasons=busy(ev,role.get('vmid'))
-    if reasons:raise ControlError('; '.join(reasons))
+    if reasons:
+        from zfsm_control import BusyError
+        raise BusyError('; '.join(reasons))
     row=role.get('config')
     if row and not (allow_passive_exclude and action=='exclude') and not row.get('can_create'):raise ControlError('Guest locked/protected or native snapshot metadata present')
     if snapshot and (re.match(r'^(?:__replicate_|zrm-set-|zrm[a-f0-9]{12}-|zfs-auto-snap_zrm)',snapshot) or (row and snapshot in row.get('pve_snapshots',[]))):raise ControlError('Native replication/manual Proxmox snapshot protected')

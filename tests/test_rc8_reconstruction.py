@@ -244,3 +244,20 @@ def test_custom_yearly_schedule_does_not_get_parallel_job(tmp_path):
     i.install()
     assert cron.read_text()==text
     assert not i.yearly.exists()
+
+
+@pytest.mark.parametrize('args',[['--check-only'], []])
+def test_mismatched_staged_cache_stops_before_update_lease_or_install(monkeypatch, args):
+    import zfsm_cluster_cache
+    monkeypatch.setattr(zfsm_cluster_cache, 'VERSION', '1.2.0')
+    monkeypatch.setattr(driver.os, 'geteuid', lambda:0)
+    monkeypatch.setattr(driver, 'installed', lambda name:'1.2.0')
+    monkeypatch.setattr(driver, 'competing', lambda:[])
+    monkeypatch.setattr(driver, 'output', lambda argv: 'pve-manager/9.3.1/mock' if argv==['pveversion']
+                        else 'pve-zfs-manager' if argv[-1]=='Package' else driver.VERSION)
+    def run(argv,**kwargs):
+        assert argv[:2]==['dpkg-deb','-x'] or argv[-1]=='precheck'
+    monkeypatch.setattr(driver,'run',run)
+    monkeypatch.setattr(driver,'cluster_mutation',lambda *a:pytest.fail('opened update lease'))
+    with pytest.raises(RuntimeError,match='Cluster cache version mismatch'):
+        driver.main(args)

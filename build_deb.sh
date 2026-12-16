@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# Version 1.2.0 release build; automatic rollout is approval-gated.
-PACKAGE_VERSION='1.2.0'
+# Version 1.2.1~test4 correction build; automatic rollout is approval-gated.
+PACKAGE_VERSION='1.2.1~test4'
 PACKAGE_FILE="pve-zfs-manager_${PACKAGE_VERSION}_all.deb"
 # Passing packaging checks is not a legal provenance/redistribution clearance.
 

@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-VERSION = '1.2.0'
+VERSION = '1.2.1~test4'
 HERE = Path(__file__).resolve().parent
 
 def run(argv, **kw):
@@ -115,6 +115,14 @@ def cluster_mutation(source):
             finally:os.environ.pop('ZFSM_CLUSTER_LEASE',None)
 
 
+def verified_registrar():
+    # Resolve the staged runtime before opening an update lease or calling dpkg.
+    import zfsm_cluster_cache as cache
+    if cache.VERSION != VERSION:
+        raise RuntimeError(f'Cluster cache version mismatch: {cache.VERSION} / {VERSION}')
+    return cache.register
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser()
     parser.add_argument('--check-only',action='store_true')
@@ -133,8 +141,7 @@ def main(argv=None):
     if current and subprocess.run(['dpkg','--compare-versions',current,'ge',VERSION]).returncode==0:
         if current == VERSION and not args.check_only:
             sys.path.insert(0, '/usr/lib/pve-zfs-manager')
-            from zfsm_cluster_cache import register
-            register(HERE)
+            verified_registrar()(HERE)
         say('Gleiche oder neuere Version vorhanden; keine Änderung: '+current,'Same or newer version installed; no change: '+current)
         return 0
     alternative=competing()
@@ -147,6 +154,7 @@ def main(argv=None):
         source=Path(td)/'usr/lib/pve-zfs-manager'
         run([sys.executable,str(source/'universal.py'),'precheck'])
         sys.path.insert(0,str(source))
+        register = verified_registrar()
         from zfsm_host_audit import discover
         audit=discover()
         if (source/'zfsm_scheduler.py').is_file():
@@ -194,10 +202,9 @@ def main(argv=None):
             # dpkg installs only verified local files; it never resolves additional packages.
             run(['dpkg','-i',*archives,str(deb)])
             post_install_checks(args.lang)
-            from zfsm_cluster_cache import register
             register(HERE)
-        say('Version 1.2.0 installiert. Bestehende Sicherheits- und Bereinigungseinstellungen bleiben erhalten.',
-            'Version 1.2.0 installed. Existing safety and cleanup settings are preserved.')
+        say('Version 1.2.1~test4 installiert. Bestehende Sicherheits- und Bereinigungseinstellungen bleiben erhalten.',
+            'Version 1.2.1~test4 installed. Existing safety and cleanup settings are preserved.')
     return 0
 
 if __name__=='__main__':
