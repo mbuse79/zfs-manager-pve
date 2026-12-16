@@ -1,6 +1,10 @@
-# ZFSM 1.2.1~test1 / Korrekturstand
+# ZFSM 1.2.1~test2 / Korrekturstand
 
 Test candidate; not a new stable release. A successful package/integration check of 1.2.0 did not prove automatic snapshot creation worked.
+
+## Test 2: systemd templates
+
+An unused `zsync-autorun@.service` template no longer creates a false unknown replication scope. Before ignoring templates, the live adapter reads both loaded and installed systemd service inventories, plus enabled dependency instances. Concrete instances retain their normal parsing/protection; unsupported dynamic instances and failed inventory queries still fail closed. Zsync source properties and known target protection remain unchanged. No services or replication jobs are changed. This does not promise that deleting every snapshot is allowed when a real replication chain needs protection.
 
 ## Changes / Änderungen
 

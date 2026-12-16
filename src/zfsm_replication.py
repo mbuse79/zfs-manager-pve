@@ -108,7 +108,8 @@ def external_overlap(root=Path('/'),runner=command):
     import zfsm_external
     for folder in zfsm_external.systemd_locations(root):
         for p in folder.glob('*.service'):
-            if re.search(r'(zsync|zfs-replication|zrm-)',p.name,re.I):products.append(p.name)
+            if re.search(r'(zfs-replication|zrm-)',p.name,re.I):products.append(p.name)
+    products.extend(zfsm_external.service_units(root,runner))
     return sorted(set(products))
 
 

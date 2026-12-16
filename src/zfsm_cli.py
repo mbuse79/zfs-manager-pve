@@ -10,7 +10,7 @@ import sys
 
 import universal
 
-VERSION='1.2.1~test1'
+VERSION='1.2.1~test2'
 DE={
  'heading':'ZFS Manager für Proxmox VE', 'usage':'Verwendung', 'commands':'Befehle',
  'help':'Hilfe anzeigen', 'status':'Integration, Version und Dienste anzeigen',
