@@ -8,10 +8,11 @@ import previous_patch
 import importlib.util
 
 ROOT=Path(__file__).resolve().parents[1]
-VER="1.2.1~test3"
+VER="1.2.1~test4"
 
 def test_versions_and_cli_are_consistent():
-    import zfsm_cli
+    import zfsm_cli, zfsm_cluster, zfsm_cluster_cache
+    assert zfsm_cluster_cache.VERSION == zfsm_cluster.RELEASE["version"] == VER
     assert zfsm_cli.VERSION == VER
     assert VERSION == VER+'-cluster-installer'
     assert "VERSION = '"+VER+"'" in (ROOT/'install_driver.py').read_text()

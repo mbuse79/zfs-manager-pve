@@ -1,6 +1,12 @@
-# ZFSM 1.2.1~test3 / Korrekturstand
+# ZFSM 1.2.1~test4 / Korrekturstand
 
 Test candidate; not a new stable release. A successful package/integration check of 1.2.0 did not prove automatic snapshot creation worked.
+
+## Test 4 – registering the installed bundle
+
+In tests 1–3 the DEB could install successfully and pass service checks before the cache looked for an older 1.2.0 archive. Cluster registration now shares the cluster version. Both preflight and installation check the staged cache version against the verified installer before acquiring an update lease. Registration reads the saved bundle back under the lock and verifies its hash and metadata.
+
+If a previous update still requires recovery, first review the expired lease on its owner with `zfsm control recovery-preview`. Confirm only the reviewed plan for that update. Use the complete Test 4 ZIP installer locally on the affected node. A service check alone does not establish that the matching distribution archive is present.
 
 ## Test 3: recovery preview member order
 

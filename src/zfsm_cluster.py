@@ -24,7 +24,8 @@ import time
 import zfsm_cluster_remote as remote
 
 STATE = Path('/var/lib/pve-zfs-manager/cluster')
-RELEASE = {'version': '1.2.1~test3', 'cache': True}
+VERSION = '1.2.1~test4'
+RELEASE = {'version': VERSION, 'cache': True}
 
 
 class ClusterError(Exception):
@@ -381,8 +382,8 @@ def main(argv=None, lang='de'):
         try:
             RELEASE, _ = load()
         except FileNotFoundError as exc:
-            raise ClusterError('Version 1.2.1~test3 cluster bundle missing. Install using the full verified ZIP. / '
-                               'Clusterpaket für Version 1.2.1~test3 fehlt. Mit der vollständigen geprüften ZIP installieren.') from exc
+            raise ClusterError(f'Version {VERSION} cluster bundle missing. Install using the full verified ZIP. / '
+                               f'Clusterpaket für Version {VERSION} fehlt. Mit der vollständigen geprüften ZIP installieren.') from exc
     if args.command == 'status':
         print(json.dumps({'release': RELEASE, **inventory()}, ensure_ascii=False))
         return 0

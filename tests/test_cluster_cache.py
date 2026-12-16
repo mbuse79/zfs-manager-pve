@@ -1,5 +1,6 @@
 """Real local archive/DEB fixtures under fakeroot; never install a package."""
 import hashlib
+import runpy
 import os
 from pathlib import Path
 import subprocess
@@ -35,10 +36,11 @@ def test_verified_distribution_cache(case, monkeypatch):
         monkeypatch.setattr(cluster, 'Store', lambda path=None: real_store(path or td / 'state'))
         src = td / 'source'; src.mkdir()
         package = td / 'deb'; (package / 'DEBIAN').mkdir(parents=True); (package / 'DEBIAN').chmod(0o755)
-        version = '1.0.0-34~rc9' if case == 'old-version' else cache.VERSION
+        expected = runpy.run_path(str(root/'install_driver.py'))['VERSION']
+        version = '1.0.0-34~rc9' if case == 'old-version' else expected
         (package / 'DEBIAN/control').write_text('Package: pve-zfs-manager\nVersion: '+version+
             '\nArchitecture: all\nMaintainer: Fixture <fixture@example.invalid>\nDescription: Isolated metadata fixture\n')
-        deb = src / ('pve-zfs-manager_' + cache.VERSION + '_all.deb')
+        deb = src / ('pve-zfs-manager_' + expected + '_all.deb')
         result = subprocess.run(['dpkg-deb', '--build', str(package), str(deb)], capture_output=True)
         assert result.returncode == 0, result.stderr.decode()
         (src / 'install_driver.py').write_text('raise Exception("MUST NOT EXECUTE")\n')
@@ -61,7 +63,7 @@ def test_verified_distribution_cache(case, monkeypatch):
             monkeypatch.setenv('ZFSM_CLUSTER_LEASE','a'*32)
             with real_store(td/'state').lock():meta=cache.register(src)
         else:meta = cache.register(src)
-        assert meta['version'] == cache.VERSION
+        assert meta['version'] == expected
         assert meta['deb_sha256'] == hashlib.sha256(deb.read_bytes()).hexdigest()
         blob = td / 'state/bundle/package.zip'
         if case == 'corrupt-cache':
