@@ -141,47 +141,78 @@ def incremental(source,target,base,next_label,commit,confirm=input,collect=D.col
 def jobdir(job):return safe_dir(safe_dir(dirs()/'jobs')/J.validate(job))
 def calendar(job):
  J.validate(job);return [datetime.fromtimestamp(job['start_utc']+i*job['interval_seconds'],timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC') for i in range(job['max_runs']) if job['start_utc']+i*job['interval_seconds']<job['end_utc']]
-def activate(job,commit,confirm=input):
- P.need(job['enabled'] is True,'disabled job cannot activate')
- for row in (job['source'],job['target']):
-  if row:P.need(owner(row['dataset'])==row,'owned registry differs')
- P.need(job['start_utc']>int(time.time())+WAIT,'start too soon')
- want=dict(job);want['approval_sha256']='0'*64;P.need(job['approval_sha256']==P.digest(want),'approval digest must bind canonical opted-in job')
- h=exact_confirm(dict(purpose='explicit-bounded-recurring-schedule',build=commit,job=job,calendars=calendar(job)),confirm)
- j=jobdir(job);P.unique(j,'job.json',job);P.unique(j,'activation.json',dict(job_sha256=J.validate(job),build=commit,plan_sha256=h,product=PRODUCT,calendars=calendar(job)))
- # Only this optional transient bounded timer can run. No persistent service/timer is installed by dpkg.
+def timer_command(job):
  unit='bumavory-cycle-'+J.validate(job)[:16];s=Path(__file__).resolve()
  cmds=['/usr/bin/systemd-run','--unit='+unit,'--timer-property=Persistent=no','--timer-property=RemainAfterElapse=no','--timer-property=AccuracySec=1s','--timer-property=RandomizedDelaySec=0','--property=Type=oneshot','--property=TimeoutStartSec=180']
  for spec in calendar(job):cmds.append('--on-calendar='+spec)
  cmds+=['/usr/bin/python3','-IB',str(s),'scheduled-run',J.validate(job)]
- P.unique(j,'schedule.intent.json',dict(unit=unit,argv=cmds,plan=h))
- sp.run(cmds,check=True,capture_output=True,timeout=20,env=D.ENV)
- return dict(status='explicit-transient-finite-schedule-started',unit=unit,job_sha256=J.validate(job))
-def scheduler_facts(unit,calendars):
+ return unit,cmds
+def timer_definition(unit,calendars):
+ config=D.path_root(Path('/run/systemd/transient')/(unit+'.timer')).read_text()
+ actual=[line.split('=',1)[1] for line in config.splitlines() if line.startswith('OnCalendar=')]
+ P.need(actual==calendars,'exact finite timer calendar drift')
+ return config
+def activate(job,commit,confirm=input):
+ P.need(job['enabled'] is True,'disabled job cannot activate')
+ with P.locked(D.shared_lock_dir()):
+  for row in (job['source'],job['target']):
+   if row:P.need(owner(row['dataset'])==row,'owned registry differs')
+  P.need(job['start_utc']>int(time.time())+WAIT,'start too soon')
+  want=dict(job);want['approval_sha256']='0'*64;P.need(job['approval_sha256']==P.digest(want),'approval digest must bind canonical opted-in job')
+  h=exact_confirm(dict(purpose='explicit-bounded-recurring-schedule',build=commit,job=job,calendars=calendar(job)),confirm)
+  j=jobdir(job);P.unique(j,'job.json',job);P.unique(j,'activation.json',dict(job_sha256=J.validate(job),build=commit,plan_sha256=h,product=PRODUCT,calendars=calendar(job)))
+  unit,cmds=timer_command(job);P.unique(j,'schedule.intent.json',dict(unit=unit,argv=cmds,plan=h))
+  sp.run(cmds,check=True,capture_output=True,timeout=20,env=D.ENV)
+  try:timer_definition(unit,calendar(job))
+  except BaseException:
+   sp.run([D.SYSTEM,'stop',unit+'.timer'],check=True,capture_output=True,timeout=20,env=D.ENV);P.unique(j,'schedule.failed.json',dict(unit=unit,status='calendar-mismatch-stopped'));raise
+  return dict(status='explicit-transient-finite-schedule-started',unit=unit,job_sha256=J.validate(job))
+def stop_job(jobid,commit,confirm=input):
+ P.need(P.valid_digest(jobid),'job id')
+ with P.locked(D.shared_lock_dir()):
+  j=D.path_root(ROOT/'jobs'/jobid,directory=True);job=read(j/'job.json');a=read(j/'activation.json')
+  P.need(J.validate(job)==jobid and a['job_sha256']==jobid and a['build']==commit and a['product']==PRODUCT,'exact activated schedule identity')
+  unit,cmds=timer_command(job);intent=read(j/'schedule.intent.json');P.need(intent==dict(unit=unit,argv=cmds,plan=a['plan_sha256']),'schedule intent drift')
+  P.need(D.read_cmd([D.SYSTEM,'show','--property=ActiveState','--',unit+'.service']).strip()=='ActiveState=inactive','scheduled service running or unknown; wait for completion')
+  # A queued start is not safely stoppable without operator review.
+  jobs=sp.check_output([D.SYSTEM,'list-jobs','--no-legend','--no-pager'],timeout=10,env=D.ENV,text=True)
+  P.need(not any(unit+'.service' in x.split() or unit+'.timer' in x.split() for x in jobs.splitlines()),'own scheduler queued')
+  timer_definition(unit,a['calendars'])
+  h=exact_confirm(dict(purpose='stop-future-owned-schedule',job=jobid,unit=unit),confirm)
+  P.unique(j,'stop.intent.json',dict(job=jobid,unit=unit,plan=h))
+  sp.run([D.SYSTEM,'stop',unit+'.timer'],check=True,capture_output=True,timeout=20,env=D.ENV)
+  P.need(D.read_cmd([D.SYSTEM,'show','--property=ActiveState','--',unit+'.timer']).strip()=='ActiveState=inactive','own timer not stopped')
+  P.unique(j,'stop.result.json',dict(job=jobid,unit=unit,status='future-schedule-stopped'));return dict(status='future-schedule-stopped',job=jobid)
+def scheduler_facts(unit,calendars,runner):
  def query(u,keys):return dict(x.split('=',1) for x in D.read_cmd([D.SYSTEM,'show','--property='+','.join(keys),'--',u]).splitlines())
  service=query(unit+'.service',['LoadState','ActiveState','ExecMainPID','InvocationID','ControlGroup','Transient','ExecStart'])
  P.need(service['LoadState']=='loaded' and service['ActiveState'] in ('active','activating') and service['ExecMainPID']==str(os.getpid()) and service['Transient']=='yes' and service['InvocationID'] and service['ControlGroup']=='/system.slice/'+unit+'.service' and service['ControlGroup'] in Path('/proc/self/cgroup').read_text(),'exact own scheduler invocation required')
  timer=query(unit+'.timer',['LoadState','ActiveState','Unit','Triggers','Transient','RemainAfterElapse','Persistent','TimersCalendar','AccuracyUSec','RandomizedDelayUSec'])
+ P.need('argv[]='+' '.join(runner)+' ;' in service['ExecStart'],'actual scheduled runner differs')
  P.need(timer['LoadState']=='loaded' and timer['ActiveState']=='active' and timer['Unit']==unit+'.service' and timer['Triggers']==unit+'.service' and timer['Transient']=='yes' and timer['RemainAfterElapse']=='no' and timer['Persistent']=='no' and timer.get('TimersCalendar'),'exact own finite timer')
- config=D.path_root(Path('/run/systemd/transient')/(unit+'.timer')).read_text()
- actual=[line.split('=',1)[1] for line in config.splitlines() if line.startswith('OnCalendar=')]
- P.need(actual==calendars,'exact finite timer calendar drift')
+ timer_definition(unit,calendars)
  for line in D.read_cmd([D.SYSTEM,'list-units','--all','--plain','--no-legend','--type=timer']).splitlines():
   if 'bumavory-cycle-' in line:P.need(line.split()[0]==unit+'.timer','parallel product timer not admitted')
  return dict(service=service,timer=timer)
+def scheduled_owner(job,name,delegate=D.collector):
+ expected={r['dataset']:r for r in (job['source'],job['target']) if r is not None}
+ P.need(name in expected and owner_row(name)==expected[name],'scheduled exact admitted owner row differs')
+ state=native_owner(expected[name],delegate)
+ P.need(owner_row(name)==expected[name] and state['dataset']['guid']==expected[name]['guid'] and state['dataset']['pool_guid']==expected[name]['pool_guid'],'scheduled admitted identity changed')
+ return state
 def scheduled(jobid,commit):
  P.need(P.valid_digest(jobid),'job id');j=D.path_root(ROOT/'jobs'/jobid,directory=True);job=read(j/'job.json');a=read(j/'activation.json')
  P.need(J.validate(job)==jobid and a['job_sha256']==jobid and a['build']==commit and a['product']==PRODUCT and a['calendars']==calendar(job),'exact local schedule activation mismatch')
- unit='bumavory-cycle-'+jobid[:16];f=scheduler_facts(unit,a['calendars'])
+ unit,cmds=timer_command(job);intent=read(j/'schedule.intent.json');P.need(intent==dict(unit=unit,argv=cmds,plan=a['plan_sha256']) and not (j/'stop.intent.json').exists(),'exact schedule intent or stopped state');runner=cmds[-5:];f=scheduler_facts(unit,a['calendars'],runner)
  # Timer facts and exact schedule intent are folded into native guard identity; no fake external job state.
  def collect(name):
-  P.need(scheduler_facts(unit,a['calendars'])==f,'own scheduler identity drift')
-  s=D.collector(name);s['scheduler_sources']['external_jobs']['identity_sha256']=P.digest({'native':s['scheduler_sources']['external_jobs']['identity_sha256'],'job':jobid,'own_scheduler':f});return s
+  P.need(scheduler_facts(unit,a['calendars'],runner)==f,'own scheduler identity drift')
+  s=scheduled_owner(job,name,D.collector);s['scheduler_sources']['external_jobs']['identity_sha256']=P.digest({'native':s['scheduler_sources']['external_jobs']['identity_sha256'],'job':jobid,'own_scheduler':f});return s
  decision=S.reserve_atomic(j,job,int(time.time()))
  if not decision['actions']:return decision
  claim=decision['claim'];receipt=None
  try:
-  source=job['source']['dataset'];owner(source);label=decision['label']
+  source=job['source']['dataset'];collect(source);label=decision['label']
   # Exact schedule was explicitly authorized at activation; scoped digest is internally bound to this consumed slot.
   def confirm_snapshot(prompt):
    q=dirs()/'snapshots';c=[p for p in q.glob('*.plan.json') if read(p).get('dataset')==source and read(p).get('label')==label and not (q/(p.name.split('.')[0]+'.consumed.json')).exists()]
@@ -189,7 +220,7 @@ def scheduled(jobid,commit):
   snap=snapshot(source,label,commit,confirm_snapshot,collect)
   receipt=dict(job=jobid,claim=claim,snapshot=snap)
   if job['mode']=='local-snapshot-incremental':
-   target=job['target']['dataset'];owner(target);ss=collect(source)['dataset']['snapshots'];ts=collect(target)['dataset']['snapshots']
+   target=job['target']['dataset'];collect(target);ss=collect(source)['dataset']['snapshots'];ts=collect(target)['dataset']['snapshots']
    # No guessing: only the latest target snapshot with same name and GUID in source is admitted.
    rows=D.rows(D.read_cmd([D.ZFS,'list','-H','-p','-t','snapshot','-o','name,guid,createtxg','-s','createtxg','-r',target]),3);P.need(rows,'target has no common base')
    base=rows[-1][0].split('@',1)[1];P.need(ss.get(base)==ts.get(base)==rows[-1][1],'no exact latest common base')
@@ -211,7 +242,8 @@ def main(argv=None):
  c=s.add_parser('incremental');c.add_argument('source');c.add_argument('target');c.add_argument('base');c.add_argument('next')
  c=s.add_parser('activate-job');c.add_argument('job_file')
  c=s.add_parser('scheduled-run');c.add_argument('jobid')
- a=p.parse_args(argv);feature={'create-owned':'local-owned-create','snapshot':'local-recurring-snapshot','replicate-new':'local-owned-incremental','restore-new':'local-restore-new','incremental':'local-owned-incremental','activate-job':'local-recurring-snapshot','scheduled-run':'local-recurring-snapshot'}[a.command]
+ c=s.add_parser('stop-job');c.add_argument('jobid')
+ a=p.parse_args(argv);feature={'create-owned':'local-owned-create','snapshot':'local-recurring-snapshot','replicate-new':'local-owned-incremental','restore-new':'local-restore-new','incremental':'local-owned-incremental','activate-job':'local-recurring-snapshot','scheduled-run':'local-recurring-snapshot','stop-job':'local-recurring-snapshot'}[a.command]
  commit=T.require_extension(PRODUCT,feature,interactive=a.command!='scheduled-run')
  if a.command=='create-owned':r=create_owned(a.dataset,a.quota,commit)
  elif a.command=='snapshot':r=snapshot(a.dataset,a.label,commit)
@@ -221,6 +253,7 @@ def main(argv=None):
   job=read(Path(a.job_file));P.need(job['release_capability_sha256']==T.capability_digest(PRODUCT),'job release capability mismatch')
   if job['mode']=='local-snapshot-incremental':T.require_extension(PRODUCT,'local-owned-incremental')
   r=activate(job,commit)
+ elif a.command=='stop-job':r=stop_job(a.jobid,commit)
  else:
   P.need(P.valid_digest(a.jobid),'job id');j=read(ROOT/'jobs'/a.jobid/'job.json');P.need(j['release_capability_sha256']==T.capability_digest(PRODUCT),'scheduled release capability mismatch')
   if j['mode']=='local-snapshot-incremental':T.require_extension(PRODUCT,'local-owned-incremental',interactive=False)

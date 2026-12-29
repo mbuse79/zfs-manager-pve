@@ -37,6 +37,16 @@ class Ownership(unittest.TestCase):
   from pathlib import Path
   with patch.object(F,'dirs',return_value=Path('/not-real')),patch.object(F,'safe_dir',side_effect=lambda p:p),patch.object(F,'read',side_effect=FileNotFoundError):
    self.assertRaises(FileNotFoundError,F.positive_snapshot,self.row,'bumavory-manual-unrecorded')
+ def test_old_scheduled_owner_new_guid_rejected(self):
+  t=fixture.T();t.setUp();job=t.job
+  changed=dict(job['source'],guid='987',creation_receipt='e'*64)
+  with patch.object(F,'owner_row',return_value=changed),patch.object(F,'native_owner') as native:
+   self.assertRaises(ValueError,F.scheduled_owner,job,job['source']['dataset']);native.assert_not_called()
+ def test_old_scheduled_owner_changed_receipt_rejected(self):
+  t=fixture.T();t.setUp();job=t.job
+  changed=dict(job['target'],creation_receipt='f'*64)
+  with patch.object(F,'owner_row',return_value=changed),patch.object(F,'native_owner') as native:
+   self.assertRaises(ValueError,F.scheduled_owner,job,job['target']['dataset']);native.assert_not_called()
  def test_old_writer_is_blocked(self):
   self.assertRaisesRegex(ValueError,'legacy manual writer disabled',F.D.require_release,'pve-zfs-manager')
 
