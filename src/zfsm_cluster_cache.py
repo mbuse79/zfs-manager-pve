@@ -1,4 +1,4 @@
-"""Root-owned, verified distribution copy of the locally installed RC10 bundle.
+"""Root-owned, verified distribution copy of the locally installed ZFSM bundle.
 
 Kept outside the DEB to avoid self-referential hashes in the distribution archive.
 Only the already verified ZIP installer registers it; node settings are excluded.
@@ -14,8 +14,8 @@ import tempfile
 import zipfile
 
 import zfsm_cluster_remote as remote
+from zfsm_cluster import VERSION
 
-VERSION = '1.2.0'
 KEY = '0' * 32
 
 
@@ -100,6 +100,9 @@ def register(source):
             os.chmod(name, 0o600)
             os.replace(name, store.root / 'package.zip')
             store.write(KEY, meta)
+            checked, _ = load()
+            if checked != meta:
+                raise ValueError('Cluster bundle read-back mismatch')
         finally:
             if os.path.exists(name):
                 os.unlink(name)

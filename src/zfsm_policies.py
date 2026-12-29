@@ -25,13 +25,45 @@ def counts(value):
     return value
 
 
+CADENCE={'frequent':(15,'minutes'),'hourly':(1,'hours'),'daily':(1,'days'),'weekly':(1,'weeks'),'monthly':(1,'months'),'yearly':(1,'years')}
+UNITS=('minutes','hours','days','weeks','months','years')
+
+
+def legacy_schedule(keep):
+    return {label:{'enabled':keep[label]>0,'every':CADENCE[label][0],'unit':CADENCE[label][1]} for label in LABELS}
+
+
+def schedule_values(value,keep):
+    if not isinstance(value,dict) or set(value)!=set(LABELS):raise ctl.ControlError('Six creation schedules required')
+    for spec in value.values():
+        if not isinstance(spec,dict) or set(spec)!={'enabled','every','unit'} or type(spec['enabled']) is not bool or type(spec['every']) is not int or not 1<=spec['every']<=10000 or spec['unit'] not in UNITS:raise ctl.ControlError('Creation schedule requires enabled, every 1..10000 and a supported unit')
+    if any(value[label]['enabled'] and keep[label]==0 for label in LABELS):raise ctl.ControlError('Enabled creation requires retention at least 1; disable creation separately')
+    return value
+
+
+def rule_schedule(rule):return schedule_values(rule.get('schedule',legacy_schedule(rule['keep'])),rule['keep'])
+
+
+def scheduled_bucket(label,now,spec):
+    if (spec['every'],spec['unit'])==CADENCE[label]:return bucket(label,now)
+    every=spec['every'];unit=spec['unit'];dt=datetime.fromtimestamp(now,timezone.utc)
+    if unit=='months':index=((dt.year-1970)*12+dt.month-1)//every
+    elif unit=='years':index=(dt.year-1970)//every
+    else:
+        period=every*{'minutes':60,'hours':3600,'days':86400,'weeks':604800}[unit]
+        index=int((now-(345600 if unit=='weeks' else 0))//period)
+    return 'every-'+str(every)+'-'+unit+'-'+str(index)
+
+
 def load(files=None):
     data=(files or ctl.Files()).read(FILE,json.loads(json.dumps(DEFAULT)))
-    if data.get('schema')!=1 or type(data.get('enabled')) is not bool or not isinstance(data.get('rules'),dict):raise ctl.ControlError('Unsupported retention configuration')
+    if data.get('schema') not in (1,2) or type(data.get('enabled')) is not bool or not isinstance(data.get('rules'),dict):raise ctl.ControlError('Unsupported retention configuration')
     if data.get('defaults') is not None:counts(data['defaults'])
     for key,r in data['rules'].items():
         if r.get('key')!=key or not re.fullmatch('[a-f0-9]{32}',r.get('generation','')):raise ctl.ControlError('Invalid policy identity')
         counts(r['keep'])
+        if data['schema']==2 and 'schedule' not in r:raise ctl.ControlError('Missing creation schedule in schema 2')
+        rule_schedule(r)
     return data
 
 
@@ -70,13 +102,18 @@ def policy_for(dataset,ev,data):
     return found[0] if found else None
 
 
-def save(kind,value,keep,*,files=None,collect=native.evidence):
+def save(kind,value,keep,*,schedule=None,files=None,collect=native.evidence):
     counts(keep);ctl.quorum();ev=collect();identity=scope(kind,value,ev);files=files or ctl.Files()
     with ctl.Lease(files).hold('policy-save'), ctl.cluster_lock():
         data=load(files)
         existing=data['rules'].get(identity['key'])
-        if existing and existing['keep']==keep:return {'rule':existing,'unchanged':True,'zfs_changed':False,'historical_snapshots_deleted':0}
+        explicit=schedule is not None or data['schema']==2
+        effective=schedule_values(schedule if schedule is not None else (rule_schedule(existing) if existing and explicit else legacy_schedule(keep)),keep)
+        if existing and existing['keep']==keep and rule_schedule(existing)==effective:return {'rule':existing,'unchanged':True,'zfs_changed':False,'historical_snapshots_deleted':0}
         rule={**identity,'keep':keep,'generation':secrets.token_hex(16),'saved_at':int(time.time()),'timezone':'UTC','historical_pruning':False}
+        if explicit:
+            for previous in data['rules'].values():previous['schedule']=rule_schedule(previous)
+            data['schema']=2;rule['schedule']=effective
         data['rules'][rule['key']]=rule;files.write(FILE,data)
     ctl.audit('retention-saved',{'scope':identity,'keep':keep,'generation':rule['generation']})
     return {'rule':rule,'zfs_changed':False,'historical_snapshots_deleted':0}
@@ -115,15 +152,38 @@ def automatic_prune(rows,rule):
     return result
 
 
+def property_value(value,source):
+    if value=='-' and source=='-':return {'value':'-','source':'-'}
+    if value not in ('true','false'):raise ctl.ControlError('Invalid AutoSnap property value/source')
+    if source not in ('local','received','default'):
+        prefix='inherited from '
+        if not source.startswith(prefix) or not native.SAFE.fullmatch(source[len(prefix):]) or any(part in ('.','..') for part in source[len(prefix):].split('/')):raise ctl.ControlError('Invalid AutoSnap property source')
+    return {'value':value,'source':source}
+
+
 def properties(dataset,run=ctl.command):
     raw=run(['/usr/sbin/zfs','get','-H','-o','property,value,source',','.join(safety.PROPS),dataset])
     result={}
     for line in raw.splitlines():
         cols=line.split('\t')
-        if len(cols)!=3 or cols[0] not in safety.PROPS or cols[1] not in ('true','false'):raise ctl.ControlError('Incomplete AutoSnap properties')
-        result[cols[0]]={'value':cols[1],'source':cols[2]}
+        if len(cols)!=3 or cols[0] not in safety.PROPS or cols[0] in result:raise ctl.ControlError('Incomplete/duplicate AutoSnap properties')
+        result[cols[0]]=property_value(cols[1],cols[2])
     if set(result)!=set(safety.PROPS):raise ctl.ControlError('Incomplete AutoSnap properties')
     return result
+
+
+def restoration_commands(dataset,before):
+    if not isinstance(before,dict) or set(before)!=set(safety.PROPS):raise ctl.ControlError('Incomplete original AutoSnap properties')
+    commands=[]
+    for prop in safety.PROPS:
+        row=before[prop]
+        if not isinstance(row,dict) or set(row)!={'value','source'}:raise ctl.ControlError('Invalid original property record')
+        original=property_value(row['value'],row['source'])
+        if original['source']=='local':args=['set',prop+'='+original['value'],dataset]
+        elif original['source']=='received':args=['inherit','-S',prop,dataset]
+        else:args=['inherit',prop,dataset]
+        commands.append(args)
+    return commands
 
 
 def suppress(dataset,role,*,lease,run=ctl.command,files=None):
@@ -151,14 +211,15 @@ def restore_promoted(dataset,ev,*,lease,run=ctl.command,files=None):
     import zfsm_guest_rules as exclusions
     identity=role.get('config',{}).get('identity')
     if identity and exclusions.load().get(identity['uid'])=={'guest':role['guest'],'rtime':identity['rtime']}:return False
-    for prop,before in old['before'].items():
-        if before['source']=='local':args=['set',prop+'='+before['value'],dataset]
-        elif before['source']=='received':args=['inherit','-S',prop,dataset]
-        elif before['source']=='default' or before['source'].startswith('inherited from '):args=['inherit',prop,dataset]
-        else:raise ctl.ControlError('Unknown property source; promotion requires review')
+    for args in restoration_commands(dataset,old['before']):
         safety.execute(args,lease=lease,run=run)
     old['state']='restored';files.write(key,old)
     return True
+
+
+class SnapshotGroupError(ctl.ControlError):
+    def __init__(self,message,completed):
+        super().__init__(message);self.completed=list(completed)
 
 
 def create_group(datasets,name,generation,label,slot,*,lease,run=ctl.command):
@@ -170,8 +231,9 @@ def create_group(datasets,name,generation,label,slot,*,lease,run=ctl.command):
             safety.execute(['snapshot','-o','org.bumavory:zfsm-policy='+generation,'-o','org.bumavory:zfsm-bucket='+label+':'+slot,*[ds+'@'+name for ds in members]],lease=lease,run=run)
             completed.extend(ds+'@'+name for ds in members)
     except Exception as exc:
+        if isinstance(exc,ctl.BusyError) and not completed:raise
         ctl.audit('policy-snapshot-group-incomplete',{'snapshot':name,'completed':completed,'expected':datasets,'error':str(exc)})
-        raise ctl.ControlError('Incomplete non-atomic snapshot group; review required. Completed='+ctl.canonical(completed)+'; '+str(exc)) from exc
+        raise SnapshotGroupError('Incomplete non-atomic snapshot group; review required. Completed='+ctl.canonical(completed)+'; '+str(exc),completed) from exc
     return {'completed':completed,'non_atomic':len(pools)>1}
 
 
@@ -179,37 +241,47 @@ def tick(*,collect=native.evidence,run=ctl.command,files=None,now=None):
     data=load(files)
     local=ctl.Files(Path('/var/lib/pve-zfs-manager/scheduler')).read('local.json',{})
     if not data['enabled'] or not local.get('enabled'):return {'enabled':False,'changed':[]}
-    ctl.quorum();ev=collect();changed=[];errors=[];now=int(time.time()) if now is None else now
+    ctl.quorum();ev=collect();changed=[];errors=[];deferred=[];now=int(time.time()) if now is None else now
     deadline=time.monotonic()+60
+    def finish(pending=False):
+        result={'enabled':True,'changed':changed,'errors':errors}
+        if deferred:result['deferred_groups']=deferred
+        if pending:result['deferred']=True
+        return result
+    def problem(scope,exc):
+        if isinstance(exc,ctl.BusyError):deferred.append({**scope,**ctl.deferred(exc)})
+        else:errors.append({**scope,'error':str(exc)})
     with ctl.Lease().hold('policies') as lease:
         groups={}
         for ds in ev['datasets']:
-            if time.monotonic()>=deadline:return {'enabled':True,'changed':changed,'errors':errors,'deferred':True}
+            if time.monotonic()>=deadline:return finish(True)
             name=ds['name'];role=native.classify(name,ev)
             if role['role'] in ('passive-native','vm-state'):
                 try:suppress(name,role['role'],lease=lease,run=run);changed.append({'dataset':name,'action':'suppress-passive-or-state'})
-                except Exception as exc:errors.append({'dataset':name,'error':str(exc)})
+                except Exception as exc:problem({'dataset':name},exc)
                 continue
             rule=policy_for(name,ev,data)
             if role['role']=='active' and not rule:
                 try:
                     if restore_promoted(name,ev,lease=lease,run=run):changed.append({'dataset':name,'action':'restore-promoted'})
-                except Exception as exc:errors.append({'dataset':name,'error':str(exc)})
+                except Exception as exc:problem({'dataset':name},exc)
             if not rule or role['role'] not in ('active','host-data'):continue
             groups.setdefault(rule['key'],{'rule':rule,'datasets':[]})['datasets'].append(name)
         for group in groups.values():
             rule=group['rule'];datasets=sorted(group['datasets'])
             try:
-                if native.busy(ev) or ev.get('external'):raise ctl.ControlError('Cluster activity/external replication: retry after adapter review')
+                if native.busy(ev):raise ctl.BusyError('Cluster activity; retry after current task')
+                if ev.get('external'):raise ctl.ControlError('External replication requires adapter review')
                 # Explicit exclusions always take precedence over a retention rule.
                 import zfsm_guest_rules as exclusions
                 excluded=exclusions.load()
                 if rule.get('identity') and excluded.get(rule['identity']['uid'])=={'guest':rule['kind'],'rtime':rule['identity']['rtime']}:continue
                 for ds in datasets:suppress(ds,'managed-policy',lease=lease,run=run)
                 for label,keep in rule['keep'].items():
-                    if time.monotonic()>=deadline:return {'enabled':True,'changed':changed,'errors':errors,'deferred':True}
-                    if keep==0:continue
-                    slot=bucket(label,now)
+                    if time.monotonic()>=deadline:return finish(True)
+                    spec=rule_schedule(rule)[label]
+                    if not spec['enabled']:continue
+                    slot=scheduled_bucket(label,now,spec)
                     inventories={ds:snapshot_rows(ds,run) for ds in datasets}
                     exists=[any(s['generation']==rule['generation'] and s['bucket']==label+':'+slot for s in rows) for rows in inventories.values()]
                     if any(exists) and not all(exists):raise ctl.ControlError('Incomplete snapshot group requires review')
@@ -222,8 +294,8 @@ def tick(*,collect=native.evidence,run=ctl.command,files=None,now=None):
                         for snap in automatic_prune(snapshot_rows(ds,run),rule):
                             safety.execute(['destroy',snap['name']],lease=lease,run=run,managed_policy=rule['generation'])
                             changed.append({'action':'prune-owned','snapshot':snap['name']})
-            except Exception as exc:errors.append({'scope':rule['key'],'error':str(exc)})
-    return {'enabled':True,'changed':changed,'errors':errors}
+            except Exception as exc:problem({'scope':rule['key']},exc)
+    return finish()
 
 
 def historical_evidence(kind,value,keep,collect=native.evidence,run=ctl.command):
@@ -271,7 +343,7 @@ def presentation(collect=native.evidence):
         manual=bool(identity and excluded.get(identity['uid'])=={'guest':rule['kind'],'rtime':identity['rtime']})
         active=bool(data['enabled'] and local.get('enabled') and role['role'] in ('active','host-data') and not manual)
         rows.append({'dataset':ds['name'],'managed_retention':True,'retention_active':active,'retention_keep':rule['keep'],
-                     'autosnap_excluded':int(not active or not any(rule['keep'].values())),'autosnap_partial':0})
+                     'retention_schedule':rule_schedule(rule),'autosnap_excluded':int(not active or not any(v['enabled'] for v in rule_schedule(rule).values())),'autosnap_partial':0})
     return rows
 
 
@@ -288,10 +360,11 @@ def compliance(*,collect=native.evidence,run=ctl.command):
         for label,keep in rule['keep'].items():
             selected=[s for s in snaps if s['label']==label];owned=[s for s in selected if s['generation']==rule['generation']]
             historical=len(selected)-len(owned)
-            status='disabled' if keep==0 else 'overdue' if len(owned)>keep else 'awaiting-first-snapshot' if not owned else 'within-limit'
+            spec=rule_schedule(rule)[label]
+            status='disabled' if not spec['enabled'] else 'overdue' if len(owned)>keep else 'awaiting-first-snapshot' if not owned else 'within-limit'
             if role in ('passive-native','vm-state'):status='passive-protected'
             if status=='overdue':overdue+=1
             if historical:history_review+=1
-            labels[label]={'keep':keep,'owned':len(owned),'historical':historical,'status':status}
+            labels[label]={'keep':keep,'schedule':spec,'owned':len(owned),'historical':historical,'status':status}
         rows.append({'scope':rule['key'],'dataset':ds['name'],'role':role,'labels':labels})
     return {'node':ev['node'],'enabled':bool(data['enabled'] and local.get('enabled')),'global_defaults':defaults,'datasets':rows,'overdue_categories':overdue,'historical_categories_for_review':history_review,'time':int(time.time())}

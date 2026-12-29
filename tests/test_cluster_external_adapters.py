@@ -121,3 +121,66 @@ def test_unsafe_program_rejected_before_authorization(tmp_path,monkeypatch):
     with pytest.raises(ctl.ControlError,match='Unsafe'):ext.trusted_program(p)
     link=tmp_path/'link';link.symlink_to(p)
     with pytest.raises(ctl.ControlError,match='Unsafe'):ext.trusted_program(link)
+
+
+def template_fixture(tmp_path,monkeypatch):
+    unit=tmp_path/'etc/systemd/system/zsync-autorun@.service';unit.parent.mkdir(parents=True)
+    unit.write_text('[Service]\nType=oneshot\nExecStart=/opt/zsync/bashclub-zsync -c /etc/bashclub/%i.conf\n')
+    monkeypatch.setattr(ext,'bounded_config',lambda p:p.read_text())
+    monkeypatch.setattr(ext,'trusted_program',lambda p:None)
+    return unit
+
+
+def test_unused_template_is_not_an_unknown_replication_job(tmp_path,monkeypatch):
+    template_fixture(tmp_path,monkeypatch)
+    assert ext.discover([],root=tmp_path)['unknown']==[]
+    assert native.external_overlap(root=tmp_path)==[]
+
+
+@pytest.mark.parametrize('dependency',['wants','requires'])
+def test_enabled_instance_via_template_stays_protected(tmp_path,monkeypatch,dependency):
+    unit=template_fixture(tmp_path,monkeypatch)
+    folder=unit.parent/('fixture.target.'+dependency);folder.mkdir()
+    (folder/'zsync-autorun@production.service').symlink_to('../'+unit.name)
+    result=ext.discover([],root=tmp_path)
+    assert result['unknown'][0]['service']=='zsync-autorun@production.service'
+    assert native.external_overlap(root=tmp_path)==['zsync-autorun@production.service']
+
+
+@pytest.mark.parametrize('kind',['loaded','installed'])
+def test_runtime_or_installed_instance_cannot_be_hidden_by_skipping_template(tmp_path,monkeypatch,kind):
+    unit=template_fixture(tmp_path,monkeypatch)
+    monkeypatch.setattr(ext,'systemd_locations',lambda root:[unit.parent])
+    calls=[]
+    def run(args):
+        calls.append(args)
+        if args[1]=='list-units':return json.dumps([{'unit':'zsync-autorun@production.service'}] if kind=='loaded' else [])
+        assert args[1]=='list-unit-files'
+        return json.dumps([{'unit_file':'zsync-autorun@production.service'}] if kind=='installed' else [])
+    result=ext.discover([],root=Path('/'),run=run)
+    assert result['unknown'][0]['service']=='zsync-autorun@production.service'
+    assert len(calls)==2
+
+
+def test_runtime_template_without_instances_uses_both_inventories(tmp_path,monkeypatch):
+    unit=template_fixture(tmp_path,monkeypatch);monkeypatch.setattr(ext,'systemd_locations',lambda root:[unit.parent])
+    calls=[]
+    def run(args):
+        calls.append(args[1]);return json.dumps([{'unit_file':unit.name}]) if args[1]=='list-unit-files' else '[]'
+    assert not ext.service_units(Path('/'),run)
+    assert calls==['list-units','list-unit-files']
+
+
+def test_failed_instance_inventory_does_not_authorize_deletion(tmp_path,monkeypatch):
+    unit=template_fixture(tmp_path,monkeypatch);monkeypatch.setattr(ext,'systemd_locations',lambda root:[unit.parent])
+    def unavailable(args):raise ctl.ControlError('systemd query failed')
+    with pytest.raises(ctl.ControlError,match='systemd query failed'):ext.service_units(Path('/'),unavailable)
+    with pytest.raises(ctl.ControlError):ext.service_units(Path('/'),lambda args:'{}')
+
+
+def test_unused_template_does_not_remove_tagged_source_protection(tmp_path,monkeypatch):
+    template_fixture(tmp_path,monkeypatch)
+    result=ext.discover([{'name':DS}],root=tmp_path,run=lambda args:DS+'\tall')
+    assert not result['unknown'] and ext.selected(DS,result['scopes'],'source')
+    ev=evidence();ev['external_adapter']=result;ev['external']=[];ev['native_jobs']=[]
+    with pytest.raises(ctl.ControlError,match='chain protected'):native.check(DS,'delete',ev,'zfs-auto-snap_daily-old')

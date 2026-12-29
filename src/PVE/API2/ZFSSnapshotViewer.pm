@@ -2110,7 +2110,7 @@ sub _apply_managed_retention_status {
     my %by_dataset=map {$_->{dataset}=>$_} @$values;
     for my $row (@$rows) {
         my $status=$by_dataset{$row->{dataset}};next unless $status;
-        for my $key (qw(managed_retention retention_active retention_keep autosnap_excluded autosnap_partial)) {$row->{$key}=$status->{$key};}
+        for my $key (qw(managed_retention retention_active retention_keep retention_schedule autosnap_excluded autosnap_partial)) {$row->{$key}=$status->{$key};}
     }
 }
 
@@ -2143,7 +2143,7 @@ __PACKAGE__->register_method({
         my %read_only=map {$_=>1} qw(refresh diagnose replication space rules compliance prune-preview activate-preview recovery-preview rollback-preview retry-preview);
         die "Explicit control confirmation required\n" unless $read_only{$op} || $p->{dryrun} || $p->{confirm};
         my $payload=decode_json($p->{payload}//'{}');die "Object payload required\n" unless ref($payload) eq 'HASH';
-        my %allowed=map {$_=>1} qw(scope target keep plan archive manifest signature key fingerprint receipt warning critical forecast-hours transaction);
+        my %allowed=map {$_=>1} qw(scope target keep schedule plan archive manifest signature key fingerprint receipt warning critical forecast-hours transaction);
         my @args=($op);
         for my $key (sort keys %$payload) {
             die "Unknown control parameter\n" unless $allowed{$key};

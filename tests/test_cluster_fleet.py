@@ -97,3 +97,32 @@ def test_recovery_requires_all_reachable_and_no_live_transaction(monkeypatch):
             fleet.recovery_evidence(transport=lambda *a:{**good(),key:True},files=files)
     monkeypatch.setattr(ctl,'quorum',lambda:{'nodes':[{'name':'pve','online':False}]})
     with pytest.raises(ctl.ControlError,match='all cluster nodes reachable'):fleet.recovery_evidence(transport=good,files=files)
+
+
+def test_live_competition_defers_without_quarantine_then_three_hosts_converge(monkeypatch):
+    import time
+    states={name:probe('1.1.2') for name in ('pve','pve2','pve4')}
+    files,send,calls=setup(monkeypatch,states)
+    held={'id':'f'*32,'status':'held','expires':time.time()+300,'owner':'pve4'}
+    files.write('mutation-lease.json',held)
+    with pytest.raises(ctl.BusyError):fleet.converge(files=files,transport=send)
+    assert files.read('mutation-lease.json')==held
+    assert not files.read('fleet-run.json') and not any(mode=='install' for _,mode in calls)
+    # Simulate the real owner's normal release; the contender never steals it.
+    files.write('mutation-lease.json',{**held,'status':'released'});calls.clear()
+    result=fleet.converge(files=files,transport=send)
+    assert [n for n,m in calls if m=='install']==['pve2','pve4','pve']
+    assert all(row['status']=='installed' for row in result['nodes'])
+    calls.clear();fleet.converge(files=files,transport=send)
+    assert not any(mode=='install' for _,mode in calls)
+
+
+def test_remote_state_ignores_only_observation_metadata():
+    import zfsm_fleet_remote as remote
+    base={**probe(),'node':'fixture','time':1,'integration_log':'old','replication':{'generated_at':1,'native_jobs':['job'],'busy':[],'external_overlap':[]}}
+    changed=copy.deepcopy(base);changed.update(time=2,integration_log='new');changed['replication']['generated_at']=2
+    assert remote.installation_state(base)==remote.installation_state(changed)
+    for key,value in [('node','other'),('healthy',False),('audit','pending'),('build_id','new'),('scheduler_guarded',False)]:
+        assert remote.installation_state(base)!=remote.installation_state({**changed,key:value})
+    changed['replication']['busy']=['migration']
+    assert remote.installation_state(base)!=remote.installation_state(changed)

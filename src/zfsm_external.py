@@ -52,21 +52,54 @@ def trusted_program(program):
     if not stat.S_ISREG(m.st_mode) or m.st_uid!=0 or m.st_mode&0o022 or not m.st_mode&0o111:raise ctl.ControlError('Unsafe zsync executable')
 
 
-def service_configs(root):
+def service_units(root=Path('/'),run=ctl.command):
+    """Concrete zsync units, including instances without a separate unit file.
+
+    A bare template is not a job. Query loaded AND installed instances before
+    ignoring it; failure to obtain this evidence must still block mutations.
+    No systemd specifier is expanded or executed by this adapter.
+    """
+    units={};templates={};locations=systemd_locations(root)
+    for folder in locations:
+        for path in sorted(folder.glob('*.service')):
+            if 'zsync' not in path.name.lower():continue
+            (templates if path.name.endswith('@.service') else units).setdefault(path.name,path)
+    def instance(name):
+        if not isinstance(name,str) or len(name)>255 or not re.fullmatch(r'[A-Za-z0-9_.:@\\-]+[.]service',name):raise ctl.ControlError('Invalid zsync unit inventory')
+        if 'zsync' not in name.lower() or name.endswith('@.service'):return
+        template=name.split('@',1)[0]+'@.service' if '@' in name else None
+        units.setdefault(name,templates.get(template))
+    if templates:
+        # Enabled timer/target dependencies may instantiate a template without
+        # creating a top-level unit file. Include them even in offline fixtures.
+        for folder in locations:
+            for pattern in ('*.wants/*.service','*.requires/*.service'):
+                for path in folder.glob(pattern):
+                    if 'zsync' in path.name.lower():instance(path.name)
+        if root==Path('/'):
+            for verb,key in (('list-units','unit'),('list-unit-files','unit_file')):
+                import json
+                rows=json.loads(run(['/usr/bin/systemctl',verb,'--all','--type=service','--output=json','--no-pager']))
+                if not isinstance(rows,list) or len(rows)>20000:raise ctl.ControlError('Invalid systemd service inventory')
+                for row in rows:
+                    if not isinstance(row,dict) or not isinstance(row.get(key),str):raise ctl.ControlError('Incomplete systemd service inventory')
+                    if 'zsync' in row[key].lower():instance(row[key])
+    if len(units)>100:raise ctl.ControlError('Zsync service inventory limit')
+    return units
+
+
+def service_configs(root,run=ctl.command):
     """Only literal direct zsync -c invocations; never execute unit or config.
 
     Unit overrides, shell wrappers and dynamic arguments require review rather
     than allowing one known configuration to authorize unrelated services.
     """
-    units={};paths={};unknown=[]
-    locations=systemd_locations(root)
-    for folder in locations:
-        for path in sorted(folder.glob('*.service')):
-            if 'zsync' in path.name.lower():units.setdefault(path.name,path)
-    if len(units)>100:raise ctl.ControlError('Zsync service inventory limit')
+    paths={};unknown=[];locations=systemd_locations(root)
+    units=service_units(root,run)
     for name,path in units.items():
         try:
-            dropins=[name+'.d','service.d']+[part+'-.service.d' for part in ['-'.join(name.removesuffix('.service').split('-')[:i]) for i in range(1,len(name.removesuffix('.service').split('-')))]]
+            if path is None:raise ctl.ControlError('Zsync instance definition unavailable')
+            dropins=[name+'.d','service.d']+([name.split('@',1)[0]+'@.service.d'] if '@' in name else [])+[part+'-.service.d' for part in ['-'.join(name.removesuffix('.service').split('-')[:i]) for i in range(1,len(name.removesuffix('.service').split('-')))]]
             if any(list((folder/dropin).glob('*.conf')) for folder in locations for dropin in dropins):raise ctl.ControlError('Zsync unit overrides require review')
             raw=bounded_config(path);section=None;commands=[]
             for line in raw.splitlines():
@@ -92,7 +125,7 @@ def service_configs(root):
 
 def discover(datasets,root=Path('/'),run=ctl.command):
     scopes=[];tags={'bashclub:zsync'};configs=[];verified=[]
-    services,unknown=service_configs(root)
+    services,unknown=service_configs(root,run)
     candidates={p:[] for p in sorted((root/'etc/bashclub').glob('*.conf')) if p.name!='zsync-checkmk.conf'}
     for service,path in services.items():candidates.setdefault(path,[]).append(service)
     if len(candidates)>200:raise ctl.ControlError('Zsync configuration inventory limit')

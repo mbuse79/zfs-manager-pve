@@ -12,7 +12,7 @@ import zfsm_control as ctl
 def main(argv=None):
     p=argparse.ArgumentParser(description='ZFSM cluster control; automatic deployment requires signed target and test-node validation')
     p.add_argument('action',choices=['retry-preview','retry','compliance','presentation','cached-status','status','refresh','diagnose','replication','space','space-config','rules','rule-save','defaults-save','prune-preview','prune-apply','activate-preview','activate','align','trust','stage','validate','approve','recovery-preview','recover','rollback-preview','rollback'])
-    p.add_argument('--scope',choices=['vm','lxc','dataset']);p.add_argument('--target');p.add_argument('--keep');p.add_argument('--plan');p.add_argument('--archive');p.add_argument('--manifest');p.add_argument('--signature');p.add_argument('--key');p.add_argument('--fingerprint');p.add_argument('--receipt');p.add_argument('--transaction');p.add_argument('--dry-run',action='store_true');p.add_argument('--confirm',action='store_true');p.add_argument('--warning',type=int);p.add_argument('--critical',type=int);p.add_argument('--forecast-hours',type=int,default=24)
+    p.add_argument('--scope',choices=['vm','lxc','dataset']);p.add_argument('--target');p.add_argument('--keep');p.add_argument('--schedule');p.add_argument('--plan');p.add_argument('--archive');p.add_argument('--manifest');p.add_argument('--signature');p.add_argument('--key');p.add_argument('--fingerprint');p.add_argument('--receipt');p.add_argument('--transaction');p.add_argument('--dry-run',action='store_true');p.add_argument('--confirm',action='store_true');p.add_argument('--warning',type=int);p.add_argument('--critical',type=int);p.add_argument('--forecast-hours',type=int,default=24)
     a=p.parse_args(argv)
     if os.geteuid()!=0:raise ctl.ControlError('Root required')
     import zfsm_fleet as fleet
@@ -24,6 +24,8 @@ def main(argv=None):
     read={'retry-preview','compliance','presentation','cached-status','status','refresh','diagnose','replication','space','rules','prune-preview','activate-preview','recovery-preview','rollback-preview'}
     if a.action not in read and not a.dry_run and not a.confirm:raise ctl.ControlError('Explicit --confirm required for changes')
     keep=policies.counts(ctl.strict_json(a.keep)) if a.keep is not None else None
+    schedule=policies.schedule_values(ctl.strict_json(a.schedule),keep) if a.schedule is not None and keep is not None else None
+    if a.schedule is not None and (a.action!='rule-save' or keep is None):raise ctl.ControlError('--schedule requires rule-save and all six --keep values')
     if a.action=='retry-preview':result=fleet.retry_evidence() if a.dry_run else fleet.retry_preview()
     elif a.action=='retry':result=fleet.retry_evidence() if a.dry_run else fleet.retry(a.plan)
     elif a.action=='compliance':result=policies.compliance()
@@ -45,7 +47,7 @@ def main(argv=None):
         result=value
     elif a.action=='rule-save':
         if keep is None or a.scope is None or a.target is None:raise ctl.ControlError('--scope, --target and all six --keep values required')
-        result=policies.scope(a.scope,a.target,native.evidence()) if a.dry_run else policies.save(a.scope,a.target,keep)
+        result=policies.scope(a.scope,a.target,native.evidence()) if a.dry_run else policies.save(a.scope,a.target,keep,schedule=schedule)
     elif a.action=='defaults-save':
         if keep is None:raise ctl.ControlError('Six default counts required')
         result={'defaults':keep,'zfs_changed':False}

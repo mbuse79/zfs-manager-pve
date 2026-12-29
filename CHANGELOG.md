@@ -1,3 +1,7 @@
+# 1.2.1~test4 — correction candidate
+
+Cluster archive registration now uses the cluster package version and detects mismatches before installation. Unset AutoSnap properties/restoration, isolated scheduler groups, controlled lock contention and independent custom creation intervals. See [correction and migration notes](docs/CORRECTIONS-1.2.1.md). Existing replication protection remains enabled.
+
 ## 1.1.2 (29.11.2026)
 
 ## 1.2.0 — cluster control and individual retention

@@ -133,6 +133,15 @@ def fleet_restore_cache(source):
     if p.returncode:raise ValueError('Previous distribution cache restore failed')
 
 
+def installation_state(probe):
+    """Keep every safety-relevant field; ignore only observation timestamps/logs."""
+    result=dict(probe)
+    for key in ('time','integration_log'):result.pop(key,None)
+    if isinstance(result.get('replication'),dict):
+        result['replication']=dict(result['replication']);result['replication'].pop('generated_at',None)
+    return result
+
+
 def fleet_install(request,data):
     fleet_quorum();lease=fleet_read(fleet_root()/'mutation-lease.json')
     if lease.get('id')!=request['lease'] or lease.get('status')!='held' or lease.get('phase')!='installing' or lease.get('expires',0)<time.time():raise ValueError('Cluster deployment lease invalid')
@@ -140,11 +149,7 @@ def fleet_install(request,data):
     if approval!=request['receipt']:raise ValueError('Approved release changed')
     meta=fleet_verify(approval,data)
     before=fleet_probe(meta)
-    if before!=request['expected']:
-        # Timestamps and log text are observation metadata, not host identity.
-        expected=dict(request['expected']);actual=dict(before)
-        for key in ('time','integration_log'):expected.pop(key,None);actual.pop(key,None)
-        if actual!=expected:raise ValueError('Target host changed before installation')
+    if installation_state(before)!=installation_state(request['expected']):raise ValueError('Target host changed before installation')
     if before['version']:
         if subprocess.run(['/usr/bin/dpkg','--compare-versions',before['version'],'gt',meta['version']]).returncode==0:raise ValueError('Downgrade refused')
     backup=Path('/var/lib/pve-zfs-manager/rollbacks')/request['lease']

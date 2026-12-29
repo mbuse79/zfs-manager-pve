@@ -35,3 +35,16 @@ def test_native_lock_error_is_visible_and_body_never_runs(tmp_path,monkeypatch):
     monkeypatch.setattr(Path,'exists',lambda p:True if str(p)=='/etc/pve/corosync.conf' else exists(p))
     with pytest.raises(ctl.ControlError,match='Cluster lock unavailable'):
         with ctl.cluster_lock():pytest.fail('unacquired lock body entered')
+
+
+@pytest.mark.parametrize('message,expected',[('lock request timeout',ctl.BusyError),('no quorum: lock request timeout',ctl.ControlError),('permission denied',ctl.ControlError)])
+def test_native_busy_is_distinguished_from_quorum_or_permission_failure(tmp_path,monkeypatch,message,expected):
+    pve=tmp_path/'PVE';pve.mkdir()
+    (pve/'Cluster.pm').write_text('package PVE::Cluster;sub cfs_update {} sub cfs_lock_domain {$@="'+message+'\\n";}1;')
+    monkeypatch.setattr(ctl,'ENV',{**ctl.ENV,'PERL5LIB':str(tmp_path)})
+    monkeypatch.setattr(ctl.os,'geteuid',lambda:0)
+    exists=Path.exists
+    monkeypatch.setattr(Path,'exists',lambda p:True if str(p)=='/etc/pve/corosync.conf' else exists(p))
+    with pytest.raises(expected) as caught:
+        with ctl.cluster_lock():pytest.fail('unacquired lock body entered')
+    assert type(caught.value) is expected

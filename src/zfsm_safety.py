@@ -67,7 +67,7 @@ def guest_migration_locks(vmids):
             meta=os.fstat(fd)
             import stat
             if not stat.S_ISREG(meta.st_mode) or meta.st_uid!=0 or meta.st_mode&0o022:raise ctl.ControlError('Unsafe native guest migration lock')
-            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            ctl.exclusive_nonblocking(fd,'native guest migration lock')
         yield
 
 
@@ -83,7 +83,7 @@ def external_management_lock():
         import stat
         m=os.fstat(fd)
         if not stat.S_ISREG(m.st_mode) or m.st_uid!=0 or m.st_mode&0o077:raise ctl.ControlError('Unsafe ZFSMR management lock')
-        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);yield
+        ctl.exclusive_nonblocking(fd,'ZFSMR management lock');yield
     finally:os.close(fd)
 
 
