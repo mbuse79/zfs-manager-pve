@@ -1,5 +1,5 @@
 Package: pve-zfs-manager
-Version: 1.2.1-rc6
+Version: 1.2.2-rc1
 Architecture: all
 Section: admin
 Priority: optional

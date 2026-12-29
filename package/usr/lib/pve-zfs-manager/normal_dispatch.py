@@ -31,11 +31,13 @@ def path_root(p,*,directory=False):
  st=p.lstat();P.need(stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode) and st.st_nlink==1,'wrong evidence type')
  return p
 
-def require_release(product):
+def require_release(product,*,interactive=True):
  """Independent exact installed source and final artifact verification.
  No test key, URL, source manifest or user-supplied boolean can bypass trust.
  """
- get_root();P.need(product in PRODUCTS and HERE==Path('/usr/lib')/product,'installed product path required')
+ P.need(os.geteuid()==0,'local root only')
+ if interactive:get_root()
+ P.need(product in PRODUCTS and HERE==Path('/usr/lib')/product,'installed product path required')
  import release_gate as gate, normal_payload as normal, source_offer as so
  gate.trust() # independently designated public release pins; runtime capability separately required
  build=path_root(HERE/'BUILD.json');identity=json.loads(build.read_bytes())
