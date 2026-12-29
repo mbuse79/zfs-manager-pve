@@ -245,12 +245,13 @@ def scheduled(jobid,commit):
   evidence=dict(status='ambiguous-do-not-retry',job=jobid,claim=claim,partial=receipt);P.unique(j,claim+'.ambiguous.json',evidence);S.complete_atomic(j,job,int(time.time()),claim,'ambiguous',P.digest(evidence));raise
 def gui_release_ids(products,commit):
  own={'pve-zfs-manager':'manager','pve-zfs-replication-manager':'replication'};P.need(PRODUCT in own and own[PRODUCT] in products,'current independently verified product must participate')
- ids={PRODUCT:{'commit':commit,'capability_sha256':T.capability_digest(PRODUCT)}}
+ P.need(T.require_extension(PRODUCT,'local-readonly-gui-integration')==commit,'current GUI release changed');entry=D.path_root(Path('/usr/lib')/PRODUCT/'readonly_preview.py')
+ ids={PRODUCT:{'commit':commit,'capability_sha256':T.capability_digest(PRODUCT),'entry_sha256':hashlib.sha256(entry.read_bytes()).hexdigest()}}
  if len(products)==2:
   peer=next(p for p in own if p!=PRODUCT);path=D.path_root(Path('/usr/lib')/peer/'normal_functional.py')
   raw=sp.check_output(['/usr/bin/python3','-IB',str(path),'gui-capability-proof'],timeout=60,env=D.ENV);r=json.loads(raw)
-  P.need(P.exact(r,('product','commit','capability_sha256')) and r['product']==peer and type(r['commit']) is str and re.fullmatch('[a-f0-9]{40}',r['commit']) and P.valid_digest(r['capability_sha256']),'peer exact signed GUI capability unavailable')
-  ids[peer]={'commit':r['commit'],'capability_sha256':r['capability_sha256']}
+  P.need(P.exact(r,('product','commit','capability_sha256','entry_sha256')) and r['product']==peer and type(r['commit']) is str and re.fullmatch('[a-f0-9]{40}',r['commit']) and P.valid_digest(r['capability_sha256']) and P.valid_digest(r['entry_sha256']),'peer exact signed GUI capability unavailable')
+  ids[peer]={'commit':r['commit'],'capability_sha256':r['capability_sha256'],'entry_sha256':r['entry_sha256']}
  return ids
 def main(argv=None):
  p=argparse.ArgumentParser(description='Explicit local-owned standalone functionality; no default activation or production guest/remote/cluster actions.')
@@ -277,15 +278,15 @@ def main(argv=None):
   if job['mode']=='local-snapshot-incremental':T.require_extension(PRODUCT,'local-owned-incremental')
   r=activate(job,commit)
  elif a.command=='stop-job':r=stop_job(a.jobid,commit)
- elif a.command=='gui-capability-proof':r=dict(product=PRODUCT,commit=commit,capability_sha256=T.capability_digest(PRODUCT))
+ elif a.command=='gui-capability-proof':r=dict(product=PRODUCT,commit=commit,capability_sha256=T.capability_digest(PRODUCT),entry_sha256=hashlib.sha256(D.path_root(Path('/usr/lib')/PRODUCT/'readonly_preview.py').read_bytes()).hexdigest())
  elif a.command=='gui-apply':
   import normal_gui_apply as G
   products=['manager','replication'] if a.both else ['manager' if PRODUCT=='pve-zfs-manager' else 'replication']
-  r=G.apply(products,gui_release_ids(products,commit))
+  r=G.apply(products,gui_release_ids(products,commit),verify=lambda:gui_release_ids(products,commit))
  elif a.command=='gui-revert':
   import normal_gui_apply as G
   P.need(P.valid_digest(a.planid),'GUI plan id');plan=P.read(D.path_root(ROOT/'gui'/a.planid,directory=True),'intent.json');products=plan['products']
-  r=G.revert(a.planid,gui_release_ids(products,commit))
+  r=G.revert(a.planid,gui_release_ids(products,commit),verify=lambda:gui_release_ids(products,commit))
  else:
   P.need(P.valid_digest(a.jobid),'job id');j=read(ROOT/'jobs'/a.jobid/'job.json');P.need(j['release_capability_sha256']==T.capability_digest(PRODUCT),'scheduled release capability mismatch')
   if j['mode']=='local-snapshot-incremental':T.require_extension(PRODUCT,'local-owned-incremental',interactive=False)

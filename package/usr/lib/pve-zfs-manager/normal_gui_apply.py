@@ -48,15 +48,36 @@ def restart_verify(node,products):
   path,expected=('/nodes/'+node+'/zfsmanager-ro/capacity','pve-zfs-manager') if product=='manager' else ('/nodes/'+node+'/zfs-replication/inventory','pve-zfs-replication-manager')
   r=json.loads(sp.check_output([D.PVE,'get',path,'--output-format','json'],timeout=45,env=D.ENV))
   need(r['product']==expected and r['actions_performed'] is False,'read-only route actual response')
-def apply(products,release_ids,confirm=input):
+def entry_hashes(products,release_ids):
+ mapping={'manager':'pve-zfs-manager','replication':'pve-zfs-replication-manager'}
+ need(type(products) is list and products and len(products)==len(set(products)) and set(products)<=set(mapping),'exact GUI products')
+ need(type(release_ids) is dict and set(release_ids)=={mapping[x] for x in products},'exact peer release identities')
+ out={}
+ for product in products:
+  package=mapping[product];r=release_ids[package]
+  need(P.exact(r,('commit','capability_sha256','entry_sha256')) and type(r['commit']) is str and len(r['commit'])==40 and P.valid_digest(r['capability_sha256']) and P.valid_digest(r['entry_sha256']),'exact verified release identity')
+  path=D.path_root(Path('/usr/lib')/package/'readonly_preview.py');need(G.sha(path.read_bytes())==r['entry_sha256'],'verified read-only entrypoint drift')
+  out[product]=r['entry_sha256']
+ return out
+def regenerate(plan,meta,backups):
+ need(P.exact(plan,('scope','pve_version','products','scheduler_changes','entry_hashes','files','release_ids','node')) and plan['scope']=='explicit-readonly-fresh-insertion' and plan['pve_version']=='9.3.1' and plan['scheduler_changes'] is False,'exact GUI plan schema')
+ products=plan['products'];need(type(products) is list and products and len(products)==len(set(products)) and set(products)<={'manager','replication'},'exact GUI product selection')
+ allow={G.P,G.N}|({G.M} if 'manager' in products else set())|({G.R} if 'replication' in products else set())
+ need(type(meta) is dict and set(meta)=={G.P,G.N} and type(plan['files']) is dict and set(plan['files'])==allow,'GUI file allowlist mismatch')
+ need(set(backups)=={G.P,G.N} and all(P.exact(meta[k],('mode','sha256')) and meta[k]['mode']==0o644 and meta[k]['sha256']==G.PVE931_CLEAN[k]==G.sha(backups[k]) for k in backups),'exact upstream backup metadata')
+ fresh,expected=G.plan_fresh(backups,products,'9.3.1',plan['entry_hashes'])
+ need(all(plan[k]==v for k,v in expected.items()),'regenerated exact GUI plan mismatch')
+ return fresh
+def apply(products,release_ids,confirm=input,*,verify=None):
  node=hostcheck()
  with P.locked(D.shared_lock_dir()):
-  old={k:file(k) for k in (G.P,G.N)};new,plan=G.plan_fresh(old,products,'9.3.1')
+  need(callable(verify) and verify()==release_ids,'exact own/peer release verifier required');pins=entry_hashes(products,release_ids)
+  old={k:file(k) for k in (G.P,G.N)};need(all(stat.S_IMODE((Path('/')/k).lstat().st_mode)==0o644 for k in old),'exact upstream mode required');new,plan=G.plan_fresh(old,products,'9.3.1',pins)
   for path in new:
    if path not in old:need(not os.path.lexists('/'+path),'new GUI module already exists')
   plan=dict(plan,release_ids=release_ids,node=node)
   h=P.digest(plan);need(confirm('Exact explicit read-only GUI plan SHA256 '+h+' : ').strip()==h,'exact GUI opt-in required')
-  hostcheck();need({k:file(k) for k in old}==old,'GUI preimage drift during confirmation')
+  hostcheck();need(verify()==release_ids and entry_hashes(products,release_ids)==pins,'GUI own/peer release changed during confirmation');need({k:file(k) for k in old}==old,'GUI preimage drift during confirmation')
   for path in new:
    if path not in old:need(not os.path.lexists('/'+path),'new GUI module collision')
   root=safe_dir(safe_dir(ROOT)/'gui');d=root/h;d.mkdir(mode=0o700);P.unique(d,'intent.json',plan)
@@ -81,18 +102,22 @@ def apply(products,release_ids,confirm=input):
    restart_verify(node,[]) # original PVE services only
    raise
   P.unique(d,'result.json',dict(plan=h,status='read-only-gui-active',files=plan['files'],products=products));return dict(plan=h,status='read-only-gui-active',products=products)
-def revert(plan_id,release_ids,confirm=input):
+def revert(plan_id,release_ids,confirm=input,*,verify=None):
  need(P.valid_digest(plan_id),'GUI plan identity');node=hostcheck()
  with P.locked(D.shared_lock_dir()):
   d=D.path_root(ROOT/'gui'/plan_id,directory=True);plan=P.read(d,'intent.json');result=P.read(d,'result.json');meta=P.read(d,'preimage.json')
-  need(P.digest(plan)==plan_id and result['status']=='read-only-gui-active' and result['plan']==plan_id and plan['node']==node and plan['release_ids']==release_ids,'exact GUI activation receipt')
-  current={k:file(k) for k in plan['files']};need(all(G.sha(v)==plan['files'][k]['after'] for k,v in current.items()),'GUI postimage drift; do not overwrite')
+  need(P.exact(result,('plan','status','files','products')) and P.digest(plan)==plan_id and result['status']=='read-only-gui-active' and result['plan']==plan_id and P.exact(plan,('scope','pve_version','products','scheduler_changes','entry_hashes','files','release_ids','node')) and plan['node']==node and plan['release_ids']==release_ids and result['files']==plan['files'] and result['products']==plan['products'],'exact GUI activation receipt')
+  products=plan['products'];need(callable(verify) and verify()==release_ids and entry_hashes(products,release_ids)==plan['entry_hashes'],'exact GUI release identities')
+  allow={G.P,G.N}|({G.M} if 'manager' in products else set())|({G.R} if 'replication' in products else set())
+  need(type(meta) is dict and set(meta)=={G.P,G.N} and type(plan['files']) is dict and set(plan['files'])==allow,'GUI file allowlist mismatch')
   old={}
-  for k,v in meta.items():
-   p=D.path_root(d/(P.digest(k)+'.preimage'));b=p.read_bytes();need(G.sha(b)==v['sha256']==plan['files'][k]['before'],'preimage evidence drift');old[k]=b
+  for k in (G.P,G.N):
+   p=D.path_root(d/(P.digest(k)+'.preimage'));old[k]=p.read_bytes()
+  expected=regenerate(plan,meta,old)
+  current={k:file(k) for k in expected};need(current==expected and all(stat.S_IMODE((Path('/')/k).lstat().st_mode)==0o644 for k in expected),'GUI postimage drift; do not overwrite')
   h=P.digest(dict(purpose='explicit-readonly-gui-revert',plan=plan_id,postimages={k:G.sha(v) for k,v in current.items()}))
   need(confirm('Exact GUI revert plan SHA256 '+h+' : ').strip()==h,'exact GUI rollback confirmation')
-  hostcheck();need({k:file(k) for k in current}==current,'GUI postimage drift after confirmation');P.unique(d,'revert.intent.json',dict(plan=plan_id,confirmation=h))
+  hostcheck();need(verify()==release_ids and entry_hashes(products,release_ids)==plan['entry_hashes'],'GUI release identity changed during confirmation');need({k:file(k) for k in current}==current,'GUI postimage drift after confirmation');P.unique(d,'revert.intent.json',dict(plan=plan_id,confirmation=h))
   changed=[]
   try:
    for k,v in current.items():
@@ -101,6 +126,7 @@ def revert(plan_id,release_ids,confirm=input):
     else:os.unlink('/'+k)
     changed.append(k)
    restart_verify(node,[])
+   need({k:file(k) for k in old}==old and all(not os.path.lexists('/'+k) for k in expected if k not in old),'exact upstream restore postimage mismatch')
   except BaseException:
    for k in reversed(changed):
     if k in old:need(file(k)==old[k],'intervening rollback hook drift')

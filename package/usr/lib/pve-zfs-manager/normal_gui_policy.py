@@ -16,21 +16,24 @@ def block(text,b,e,replacement):
  need(text.count(b)==text.count(e)==1,"exact GUI preimage/marker required")
  start=text.index(b);end=text.index(e,start)+len(e);need(end>start,"marker order")
  return text[:start]+replacement+text[end:]
-def perl(cls,product,query):
+def perl(cls,product,query,entry_sha=None):
+ if entry_sha is not None:need(type(entry_sha) is str and re.fullmatch(r"[a-f0-9]{64}",entry_sha),"exact entrypoint SHA required")
+ pin_import="use Digest::SHA qw(sha256_hex);\nuse Fcntl qw(O_RDONLY O_NOFOLLOW);\n" if entry_sha else ""
+ pin_check=("\n  for my $dir ('/usr','/usr/lib','/usr/lib/"+product+"') { my @d=lstat($dir); die \"Unsafe root entry directory\" unless @d && -d _ && ! -l _ && $d[4] == 0 && !($d[2] & 0022); }\n  sysopen(my $fh,$path,O_RDONLY|O_NOFOLLOW) or die \"Cannot open pinned entrypoint\"; binmode($fh); my @f=stat($fh); die \"Entrypoint identity drift\" unless @f && $f[0]==$s[0] && $f[1]==$s[1] && $f[7]<=1048576; my $sha=Digest::SHA->new(256)->addfile($fh)->hexdigest; close($fh); die \"Entrypoint SHA mismatch\" unless $sha eq '__ENTRY_SHA__';\n".replace('__ENTRY_SHA__',entry_sha) if entry_sha else "")
  return f"""package PVE::API2::{cls};
 use strict; use warnings;
 use base qw(PVE::RESTHandler);
 use PVE::JSONSchema qw(get_standard_option);
 use PVE::Tools qw(run_command);
 use JSON::PP qw(decode_json);
-# Explicit read-only conversion; no legacy writes, no scheduler or service actions.
+{pin_import}# Explicit read-only conversion; no legacy writes, no scheduler or service actions.
 sub report {{
   my ($query)=@_;
   die "Invalid fixed read-only command" unless $query eq '{query}' || $query eq 'source-offer';
   my $path='/usr/lib/{product}/readonly_preview.py';
   my @s=lstat($path);
   die "Untrusted read-only entrypoint" unless @s && -f _ && ! -l _ && $s[4] == 0 && !($s[2] & 0022);
-  my $body='';
+  {pin_check}my $body='';
   local %ENV=(PATH=>'/usr/bin:/usr/sbin',LC_ALL=>'C');
   run_command(['/usr/bin/python3','-IB',$path,$query],timeout=>30,
        outfunc=>sub {{ $body .= $_[0]."\\n"; die "Bounded report exceeded" if length($body)>8_000_000; }});
@@ -88,8 +91,9 @@ def plan(old,products,expected,pve_version):
  return new,{'scope':'explicit-readonly-legacy-conversion','pve_version':pve_version,'scheduler_changes':False,'products':products,'files':{k:{'before':expected[k],'after':sha(new[k])} for k in sorted(required)}}
 # Independently verified exact upstream PVE 9.3.1 files; unknown versions/patches fail closed.
 PVE931_CLEAN={P:'9a4bdfe7f8d0519c8e80e63918ba56fbe26ed907adafbeeb98cae8c1c95a7665',N:'166a9a55dcdd06eae95ca19c0e5900cb052f3016e982ebaa98a9894e8fef7ad5'}
-def plan_fresh(old,products,pve_version):
+def plan_fresh(old,products,pve_version,entry_hashes):
  need(pve_version=='9.3.1' and type(products) is list and products and set(products)<={'manager','replication'} and len(set(products))==len(products),'exact supported GUI product/version')
+ need(type(entry_hashes) is dict and set(entry_hashes)==set(products) and all(type(h) is str and re.fullmatch(r'[a-f0-9]{64}',h) for h in entry_hashes.values()),'entrypoint hashes exactly selected products')
  need(set(old)=={P,N} and all(type(old[k]) is bytes and sha(old[k])==PVE931_CLEAN[k] for k in old),'exact independent upstream preimage required')
  nodes=old[N].decode();js=old[P].decode()
  import_anchor='use PVE::API2::VZDump;\n'
@@ -109,7 +113,7 @@ def plan_fresh(old,products,pve_version):
   imports+=f'\n# BEGIN BUMAVORY NORMAL {cls}\nuse PVE::API2::{cls};\n# END BUMAVORY NORMAL {cls}\n'
   routes+=f'# BEGIN BUMAVORY NORMAL {cls}\n__PACKAGE__->register_method({{\n    subclass => "PVE::API2::{cls}",\n    path => \'{route}\',\n}});\n# END BUMAVORY NORMAL {cls}\n\n'
   panels+=panel(title,ident,route,query)+'\n'
-  new[path]=perl(cls,package,query).encode()
+  new[path]=perl(cls,package,query,entry_hashes[product]).encode()
  new[N]=nodes.replace(import_anchor,import_anchor+imports,1).replace(route_anchor,routes+route_anchor,1).encode()
  new[P]=(js[:start]+part.replace(anchor,panels+'\n'+anchor,1)+js[end:]).encode()
- return new,dict(scope='explicit-readonly-fresh-insertion',pve_version=pve_version,products=products,scheduler_changes=False,files={k:{'before':PVE931_CLEAN.get(k),'after':sha(v)} for k,v in sorted(new.items())})
+ return new,dict(scope='explicit-readonly-fresh-insertion',pve_version=pve_version,products=products,scheduler_changes=False,entry_hashes=entry_hashes,files={k:{'before':PVE931_CLEAN.get(k),'after':sha(v)} for k,v in sorted(new.items())})
