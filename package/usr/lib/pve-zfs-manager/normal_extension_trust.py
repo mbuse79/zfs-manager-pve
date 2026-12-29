@@ -6,7 +6,7 @@ No authority is generated here. Existing normal CLI admission remains unchanged.
 import json, os
 from pathlib import Path
 import normal_dispatch as D, normal_policy as P
-FEATURES=frozenset(('local-owned-create','local-restore-new','local-owned-incremental','local-owned-retention','local-latest-restore','local-recurring-snapshot','legacy-readonly-gui-conversion'))
+FEATURES=frozenset(('local-readonly-gui-integration','local-owned-create','local-restore-new','local-owned-incremental','local-owned-retention','local-latest-restore','local-recurring-snapshot','legacy-readonly-gui-conversion'))
 def require_extension(product,feature,*,interactive=True):
  P.need(feature in FEATURES,'unknown extension')
  # Existing release verifier must retain its exact full-payload comparison and distinct

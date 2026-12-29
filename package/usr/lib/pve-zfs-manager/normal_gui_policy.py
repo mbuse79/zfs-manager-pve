@@ -86,3 +86,30 @@ def plan(old,products,expected,pve_version):
   new[R]=perl('ZFSReplicationManager','pve-zfs-replication-manager','inventory').encode()
  new[P]=s.encode()
  return new,{'scope':'explicit-readonly-legacy-conversion','pve_version':pve_version,'scheduler_changes':False,'products':products,'files':{k:{'before':expected[k],'after':sha(new[k])} for k in sorted(required)}}
+# Independently verified exact upstream PVE 9.3.1 files; unknown versions/patches fail closed.
+PVE931_CLEAN={P:'9a4bdfe7f8d0519c8e80e63918ba56fbe26ed907adafbeeb98cae8c1c95a7665',N:'166a9a55dcdd06eae95ca19c0e5900cb052f3016e982ebaa98a9894e8fef7ad5'}
+def plan_fresh(old,products,pve_version):
+ need(pve_version=='9.3.1' and type(products) is list and products and set(products)<={'manager','replication'} and len(set(products))==len(products),'exact supported GUI product/version')
+ need(set(old)=={P,N} and all(type(old[k]) is bytes and sha(old[k])==PVE931_CLEAN[k] for k in old),'exact independent upstream preimage required')
+ nodes=old[N].decode();js=old[P].decode()
+ import_anchor='use PVE::API2::VZDump;\n'
+ route_anchor="__PACKAGE__->register_method({\n    name => 'index',\n    path => '',\n    method => 'GET',\n    permissions => { user => 'all' },\n    description => \"Node index.\","
+ class_anchor="Ext.define('PVE.node.Config', {"
+ anchor="""        if (caps.nodes['Sys.Audit']) {
+            me.items.push(
+                {
+                    xtype: 'proxmoxNodeServiceView',"""
+ need(nodes.count(import_anchor)==nodes.count(route_anchor)==js.count(class_anchor)==1,'upstream API/GUI anchor not unique')
+ start=js.index(class_anchor);end=js.find('\nExt.define(',start+len(class_anchor));need(end>start,'node class boundary')
+ part=js[start:end];need(part.count(anchor)==1 and 0<part.index(anchor)-part.index("itemId: 'jsconsole'")<2000,'exact node panel placement')
+ imports='';routes='';panels='';new={}
+ for product in products:
+  if product=='manager':cls,package,title,ident,route,query,path='ZFSSnapshotViewer','pve-zfs-manager','ZFS Manager (Read-only)','zfsmanager-readonly','zfsmanager-ro','capacity',M
+  else:cls,package,title,ident,route,query,path='ZFSReplicationManager','pve-zfs-replication-manager','ZFS Replication Manager (Read-only)','zfsrm-normal-readonly','zfs-replication','inventory',R
+  imports+=f'\n# BEGIN BUMAVORY NORMAL {cls}\nuse PVE::API2::{cls};\n# END BUMAVORY NORMAL {cls}\n'
+  routes+=f'# BEGIN BUMAVORY NORMAL {cls}\n__PACKAGE__->register_method({{\n    subclass => "PVE::API2::{cls}",\n    path => \'{route}\',\n}});\n# END BUMAVORY NORMAL {cls}\n\n'
+  panels+=panel(title,ident,route,query)+'\n'
+  new[path]=perl(cls,package,query).encode()
+ new[N]=nodes.replace(import_anchor,import_anchor+imports,1).replace(route_anchor,routes+route_anchor,1).encode()
+ new[P]=(js[:start]+part.replace(anchor,panels+'\n'+anchor,1)+js[end:]).encode()
+ return new,dict(scope='explicit-readonly-fresh-insertion',pve_version=pve_version,products=products,scheduler_changes=False,files={k:{'before':PVE931_CLEAN.get(k),'after':sha(v)} for k,v in sorted(new.items())})
