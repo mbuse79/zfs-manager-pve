@@ -94,15 +94,16 @@ def build_report(pools,snapshots,policy,*,now=None,top_limit=10,offset=0,expecte
  """One-pass bounded aggregate. Only ranked dataset page, never all snapshots."""
  page_args(offset,top_limit,expected);now=int(datetime.now(timezone.utc).timestamp()) if now is None else now
  need(type(policy) is dict and set(policy)<=set(LABELS) and all(v is None or type(v) is int and 0<=v<=9999 for v in policy.values()),'invalid read-only retention observation')
+ need(type(pools) is list and len(pools)<=MAX_POOL_ROWS and all(type(p) is dict and type(p.get("name")) is str and p["name"] for p in pools),"invalid pool inventory","inventory-incomplete");pools=sorted(pools,key=lambda p:p["name"]);pool_names={p["name"] for p in pools};need(len(pool_names)==len(pools),"duplicate pool inventory","inventory-incomplete")
  ds_stats={};pool_stats={};groups=defaultdict(Counter);labels_total=Counter();count=0;used=0;identity=hashlib.sha256();view=hashlib.sha256()
  for item in snapshots:
-  count+=1;need(count<=MAX_ROWS,'snapshot row limit exceeded','inventory-limit');ds=item['dataset'];pool=ds.split('/')[0]
+  count+=1;need(count<=MAX_ROWS,'snapshot row limit exceeded','inventory-limit');ds=item['dataset'];pool=ds.split('/')[0];need(pool in pool_names,'snapshot references absent pool','inventory-incomplete')
   if ds not in ds_stats:need(len(ds_stats)<MAX_DATASETS,'dataset aggregation limit','inventory-limit');ds_stats[ds]=_stats_row(ds)
   if pool not in pool_stats:need(len(pool_stats)<MAX_POOL_ROWS,'snapshot pool limit','inventory-limit');pool_stats[pool]=_stats_row(pool)
   _accumulate(ds_stats[ds],item);_accumulate(pool_stats[pool],item);lab=_label(item['snapshot']);labels_total[lab]+=1
   if lab in LABELS:groups[lab][ds]+=1
   used+=item['used'];_hash_row(identity,item,False);_hash_row(view,item,True)
- inventory_sha=identity.hexdigest();view.update(json.dumps(policy,sort_keys=True,separators=(',',':')).encode());view_sha=view.hexdigest();check_token(expected,view_sha)
+ inventory_sha=identity.hexdigest();view.update(json.dumps({"policy":policy,"pools":pools},sort_keys=True,separators=(',',':'),allow_nan=False).encode());view_sha=view.hexdigest();check_token(expected,view_sha)
  ranked=sorted(ds_stats.values(),key=lambda d:(-d['snapshot_used_bytes'],-d['snapshots'],d['dataset']))
  for row in ranked:row['oldest_age_days']=max(0,(now-row['oldest_creation'])//86400)
  retention=[]

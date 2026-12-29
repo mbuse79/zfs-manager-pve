@@ -16,6 +16,13 @@ class Tests(unittest.TestCase):
  def test_capacity_pagination_and_stale_usage(self):
   a=C.build_report(POOL,self.rows(),{},top_limit=4);b=C.build_report(POOL,self.rows(),{},offset=4,top_limit=4,expected=a['capacity_view_sha256']);self.assertFalse(set(x['dataset'] for x in a['top_datasets'])&set(x['dataset'] for x in b['top_datasets']));self.assertEqual(b['page']['total'],a['datasets_with_snapshots']);rows=list(LINES);bits=rows[0].split('\t');bits[-1]='999';rows[0]='\t'.join(bits)
   with self.assertRaisesRegex(C.AuditError,'inventory changed'):C.build_report(POOL,self.rows(rows),{},offset=4,top_limit=4,expected=a['capacity_view_sha256'])
+ def test_capacity_binds_full_pool_inventory(self):
+  baseline=C.build_report(POOL,self.rows(),{},top_limit=4);reordered=C.build_report(list(reversed(POOL)),self.rows(),{},offset=4,top_limit=4,expected=baseline["capacity_view_sha256"]);self.assertEqual(reordered["capacity_view_sha256"],baseline["capacity_view_sha256"])
+  for field,value in [("allocated",900),("free",100),("health","DEGRADED"),("size",2000),("capacity_percent",90),("level","critical")]:
+   changed=copy.deepcopy(POOL);changed[0][field]=value
+   with self.subTest(field=field),self.assertRaisesRegex(C.AuditError,"inventory changed"):C.build_report(changed,self.rows(),{},offset=4,top_limit=4,expected=baseline["capacity_view_sha256"])
+  with self.assertRaisesRegex(C.AuditError,"absent pool"):C.build_report([POOL[0]],self.rows(),{})
+  with self.assertRaisesRegex(C.AuditError,"duplicate pool"):C.build_report(POOL+[POOL[0]],self.rows(),{})
  def test_snapshot_pages_exact_stable_identity_and_final_page(self):
   a=C.snapshot_page_from_rows(self.rows(),limit=200);b=C.snapshot_page_from_rows(self.rows(),offset=200,limit=200,expected=a['inventory_sha256']);self.assertEqual(a['matched_snapshots'],24797);self.assertEqual(len(a['snapshots']),200);self.assertFalse(set(x['guid'] for x in a['snapshots'])&set(x['guid'] for x in b['snapshots']));last=C.snapshot_page_from_rows(self.rows(),offset=24700,limit=200,expected=a['inventory_sha256']);self.assertEqual(len(last['snapshots']),97);self.assertIsNone(last['page']['next_offset']);self.assertFalse(last['actions_performed'])
   rows=list(LINES);bits=rows[0].split('\t');bits[-1]='999';rows[0]='\t'.join(bits);self.assertEqual(C.snapshot_page_from_rows(self.rows(rows),offset=200,limit=200,expected=a['inventory_sha256'])['inventory_sha256'],a['inventory_sha256']);bits[1]='999999';rows[0]='\t'.join(bits)
