@@ -1,0 +1,16 @@
+# pve-zfs-manager 1.2.1-rc6 · normal source preview candidate
+
+Project idea, requirements and leadership: Matthias Buse. OpenAI Codex and Tüftel assisted software development. Existing copyright, AGPL-3.0-only and third-party licenses remain; see LICENSE, copyright, THIRD_PARTY_NOTICES.md, NOTICE-SUPPLEMENT.md, PROVENANCE.md and NORMAL-CURRENT-SCOPE.md. This local source snapshot is exact, with a new Git identity; unavailable historical private ancestry is not invented.
+
+## What is actually implemented/tested
+- Read-only local Manager capacity/snapshot overview or Replication Manager guest/dataset inventory, explicit unavailable/no-imported-pools state, missing retention rule marked not configured, source-offer review mode.
+- Private PVE 9.3.1 native lab demonstrated local explicitly authorized single tagged scratch snapshot and full send/receive to an absent same-pool scratch target, exact GUID/content, dry-run, replay refusal and no forced overwrite/recursive send/prune. Native install/upgrade/downgrade/remove of separately named normal-dev packages passed. These tests are not a claim of public normal in-place legacy migration or release acceptance.
+- Manual snapshot and full-send implementation requires independent signed runtime capability and local root TTY opt-in; production write capability remains disabled until verified source/release and native acceptance. First implementation standalone, tagged bounded scratch only. No cluster automation, incremental/remote replication, forced receive, restore/prune, scheduled jobs or live PVE UI integration in this preview. General legacy integration/migration is not supported or activated by fresh installation.
+
+## Source-first build
+`build.py --build <verified-evidence-directory> <private-output.deb>` verifies independent signed complete corresponding source, source availability, exact Git identity and canonical payload before building; `build.py --public <verified-evidence-directory>` promotes only independently reviewed exact artifact. No keys or approval manufactured. Public source download/contact binding and independent final/runtime capability review remain prerequisites. No default zfs-auto-snapshot dependency; `Suggests: zfsutils-linux` is optional, no automatic cron jobs.
+
+## Normal local install scope
+Fresh supported PVE 9.3.1 only with no existing product hooks/paths/units. Legacy upgrades intentionally fail until separately reviewed explicit preimage/migration/rollback. Configure and remove never patch PVE, activate or edit schedulers, delete snapshots or replica chains. `zfsm source-offer` and `zfsm capacity` are the active read-only command surface; unavailable status is not a fabricated zero. Manual entrypoints are separate and signed capability gated. Existing legacy GUI/API source is included for further reviewed activation, not registered by normal installation.
+
+Source-only preview for review. No public binary, automatic scheduler, full normal production migration or activation is claimed. This source snapshot is a separate preview from the private native test packages. Actual public source URL/contact binding, independent release and runtime-capability signatures, final full normal practice/browser/install/upgrade and rights review remain prerequisites before distributing or activating a public binary.

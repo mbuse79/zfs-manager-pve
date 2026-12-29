@@ -1,0 +1,33 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: BuMaVory ZFS Manager for Proxmox VE
+Source: https://github.com/mbuse79/zfs-manager-pve
+Comment: BuMaVory project maintainer has selected AGPL-3.0-only for
+ original portions of the project. This notice does not relicense the
+ Proxmox VE host packages or any third-party work. A scoped technical provenance review was performed and documented on
+ 2026-11-09; this is not an independent or exhaustive legal opinion.
+ If concrete third-party code is identified, preserve its required notices.
+
+Files: *
+Copyright: 2026 BuMaVory ZFS Manager contributors
+License: AGPL-3.0-only
+ The full, unchanged license text is included in the accompanying
+ LICENSE file.
+
+Files: usr/share/doc/pve-zfs-manager/copyright
+Copyright: 2026 BuMaVory ZFS Manager contributors
+License: AGPL-3.0-only
+ The full license text is included in LICENSE.
+
+Files: usr/share/doc/pve-zfs-manager/LICENSE
+Copyright: 2007 Free Software Foundation, Inc.
+License: AGPL-3.0-license-text
+ Everyone is permitted to copy and distribute verbatim copies of this
+ license document, but changing it is not allowed. This stanza addresses
+ the license text itself, not copyright in the ZFS Manager implementation.
+
+Files: usr/lib/pve-zfs-manager/zfsm_control.py usr/lib/pve-zfs-manager/universal.py
+Copyright: 2026 BuMaVory ZFS Manager contributors
+           2026 BuMaVory project contributors
+License: AGPL-3.0-only
+Comment: Lock and reconciliation patterns adapted from ZFS RM 0.9.0~preview6
+ and installer 1.5.3. See THIRD_PARTY_NOTICES.md for source identifiers.

@@ -1,0 +1,11 @@
+Package: pve-zfs-manager
+Version: 1.2.1-rc6
+Architecture: all
+Section: admin
+Priority: optional
+Maintainer: BuMaVory Project <bumavory@buse.rocks>
+Depends: python3, perl, openssl, pve-manager (>= 9.0), pve-manager (<< 10)
+Suggests: zfsutils-linux
+Description: Normal source preview of pve-zfs-manager
+ Read-only local inventory; separately signed, root-manual scoped scratch operations.
+ No automatic scheduler, integration, prune, destructive restore, or cluster writes.

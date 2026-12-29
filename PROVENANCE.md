@@ -1,0 +1,2 @@
+# Herkunft
+Grundlage ist BuMaVory ZFS Manager Test 13, Commit 4732d8a23d872b25bb23ce54e60660d7fc925035. Änderungen umfassen die zeitgesteuerte Snapshot-Verwaltung, Ereignisbündelung, Versionsabfragen, Konfliktprüfung, Paketentfernung und die Offline-Sperre. Die ältere Herkunftsprüfung im Drittanbieterhinweis bezieht sich nur auf den damaligen Stand. Diese Version hat keine erneute Rechtefreigabe. Der Einstieg zfs-auto-snapshot ist der eigene Python-Einstieg des Projekts. Das separate Debian-Shellskript ist nicht enthalten.
