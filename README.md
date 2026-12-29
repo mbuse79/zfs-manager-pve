@@ -5,6 +5,10 @@ on port 8006. Independent community software, not a Proxmox product.
 
 [Deutsch](README.de.md) · **[Download 1.2.0](https://github.com/mbuse79/zfs-manager-pve/releases/tag/v1.2.0)** · **[Install / upgrade](docs/INSTALL-1.2.0.md)** · [Cluster guide](docs/CLUSTER-INSTALL.md)
 
+> **Separate read-only CLI previews for clean, non-production PVE 9.3.1 test systems:** [ZFS Manager 1.2.1-rc6](https://github.com/mbuse79/zfs-manager-pve/releases/tag/preview-1.2.1-rc6) · [Replication Manager 0.9.0-rc6](https://github.com/mbuse79/zfs-replication-manager-pve/releases/tag/preview-0.9.0-rc6). Installable DEBs with signed review metadata; fresh installation/removal tested. Not an upgrade for 1.2.0 or existing installations; no GUI integration, automatic schedules or write/restore activation. The stable 1.2.0 instructions below remain unchanged.
+>
+> **Deutsch:** Separate Nur-Lese-Kommandozeilen-Vorschauen für frische PVE-9.3.1-Testsysteme. Keine Aktualisierung vorhandener Installationen, keine GUI-Integration, keine automatischen Jobs und keine Schreib-/Restore-Freigabe. Stabile Version 1.2.0 siehe unten. [Kompatibilitätsbericht / compatibility report](https://github.com/mbuse79/zfs-manager-pve/issues/new?template=compatibility_report.yml).
+
 
 1.2.0 adds individual retention, persistent guest exclusions, signed and approved cluster convergence, replication-aware safeguards and space metrics. The operator confirmed its RC5 runtime on three cluster nodes and a fresh PVE 9.3.1 installation. [Release details](RELEASE-1.2.0.md).
 
