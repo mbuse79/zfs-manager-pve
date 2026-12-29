@@ -8,7 +8,7 @@ Normal PVE 9.3.1 fresh package installation is inactive and read-only. `zfsm sou
 
 The separate `zfsm-local` entrypoint is wired for explicit local root owned-filesystem creation, snapshots, full send/receive to an absent same-pool target, verified same-lineage incremental receive, non-destructive restore-to-new and finite opt-in recurring local snapshot/incremental jobs. Each managed operation rebinds positive creation/snapshot receipt origin, exact dataset GUID, pool, local quota and native scheduler/storage scope. No forced receive, recursive destruction, remote/cluster/production guest operations or general legacy adoption. Retention planning is included but **automatic pruning is not enabled**; destructive in-place restore remains disabled. Optional explicit signed read-only GUI apply/revert is wired only for exact clean upstream PVE 9.3.1 files; fresh install never applies it automatically. The developer acceptance evidence and exact limits are documented separately in NEXT-LOCAL-OWNED-SCOPE.md.
 
-A new independently signed extension release capability binds the complete exact source, artifact and final-review identity; without it the functional entrypoint blocks. Local administrator approval additionally binds each manual operation or finite recurring job. No such public extension capability is issued by this private candidate build.
+A new independently signed extension release capability binds the complete exact source, artifact and final-review identity; without it the functional entrypoint blocks. Local administrator approval additionally binds each manual operation or finite recurring job. Extension capability is a separate exact signed release asset; it is never issued by the source or builder itself.
 
 ## Source-first build
 
@@ -18,4 +18,4 @@ A new independently signed extension release capability binds the complete exact
 
 Fresh install only on supported clean PVE 9.3.1; broader upgrade/migration remains separately controlled. Existing legacy products require independently reviewed exact preimage/rollback planning. Configure/remove never delete user data, snapshots or replica chains, or enable automatic jobs. An active/transitioning/queued own local schedule blocks removal. Explicit future-stop requires exact timer and inactive service identity; in-flight work is never interrupted by stop.
 
-Private source review candidate, not an unrestricted production release. The published read-only Preview stays independently available and unchanged. New source/release and extension signatures, final exact binary acceptance and independent review remain prerequisites for public active functionality.
+Source-first local-owned functional Preview, not an unrestricted production release. The published read-only Preview stays independently available and unchanged. New source/release and extension signatures, final exact binary acceptance and independent review remain prerequisites for public active functionality.

@@ -77,7 +77,7 @@ def apply(products,release_ids,confirm=input,*,verify=None):
    if path not in old:need(not os.path.lexists('/'+path),'new GUI module already exists')
   plan=dict(plan,release_ids=release_ids,node=node)
   h=P.digest(plan);need(confirm('Exact explicit read-only GUI plan SHA256 '+h+' : ').strip()==h,'exact GUI opt-in required')
-  hostcheck();need(verify()==release_ids and entry_hashes(products,release_ids)==pins,'GUI own/peer release changed during confirmation');need({k:file(k) for k in old}==old,'GUI preimage drift during confirmation')
+  hostcheck();need(verify()==release_ids and entry_hashes(products,release_ids)==pins,'GUI own/peer release changed during confirmation');need({k:file(k) for k in old}==old and all(stat.S_IMODE((Path('/')/k).lstat().st_mode)==0o644 for k in old),'GUI preimage/mode drift during confirmation')
   for path in new:
    if path not in old:need(not os.path.lexists('/'+path),'new GUI module collision')
   root=safe_dir(safe_dir(ROOT)/'gui');d=root/h;d.mkdir(mode=0o700);P.unique(d,'intent.json',plan)
@@ -88,11 +88,11 @@ def apply(products,release_ids,confirm=input,*,verify=None):
   changed=[]
   try:
    for k,v in new.items():
-    if k in old:need(file(k)==old[k],'hook changed before write')
+    if k in old:need(file(k)==old[k] and stat.S_IMODE((Path('/')/k).lstat().st_mode)==0o644,'hook bytes/mode changed before write')
     else:need(not os.path.lexists('/'+k),'new hook collision')
     atomic(k,v,meta[k]['mode'] if k in meta else 0o644);changed.append(k)
    restart_verify(node,products)
-   for k,v in new.items():need(file(k)==v,'hook changed after activation')
+   for k,v in new.items():need(file(k)==v and stat.S_IMODE((Path('/')/k).lstat().st_mode)==0o644,'hook bytes/mode changed after activation')
   except BaseException:
    for k in reversed(changed):
     need(file(k)==new[k],'intervening GUI hook drift; manual recovery required')
@@ -117,16 +117,16 @@ def revert(plan_id,release_ids,confirm=input,*,verify=None):
   current={k:file(k) for k in expected};need(current==expected and all(stat.S_IMODE((Path('/')/k).lstat().st_mode)==0o644 for k in expected),'GUI postimage drift; do not overwrite')
   h=P.digest(dict(purpose='explicit-readonly-gui-revert',plan=plan_id,postimages={k:G.sha(v) for k,v in current.items()}))
   need(confirm('Exact GUI revert plan SHA256 '+h+' : ').strip()==h,'exact GUI rollback confirmation')
-  hostcheck();need(verify()==release_ids and entry_hashes(products,release_ids)==plan['entry_hashes'],'GUI release identity changed during confirmation');need({k:file(k) for k in current}==current,'GUI postimage drift after confirmation');P.unique(d,'revert.intent.json',dict(plan=plan_id,confirmation=h))
+  hostcheck();need(verify()==release_ids and entry_hashes(products,release_ids)==plan['entry_hashes'],'GUI release identity changed during confirmation');need({k:file(k) for k in current}==current and all(stat.S_IMODE((Path('/')/k).lstat().st_mode)==0o644 for k in current),'GUI postimage/mode drift after confirmation');P.unique(d,'revert.intent.json',dict(plan=plan_id,confirmation=h))
   changed=[]
   try:
    for k,v in current.items():
-    need(file(k)==v,'intervening hook change')
+    need(file(k)==v and stat.S_IMODE((Path('/')/k).lstat().st_mode)==0o644,'intervening hook bytes/mode change')
     if k in old:atomic(k,old[k],meta[k]['mode'])
     else:os.unlink('/'+k)
     changed.append(k)
    restart_verify(node,[])
-   need({k:file(k) for k in old}==old and all(not os.path.lexists('/'+k) for k in expected if k not in old),'exact upstream restore postimage mismatch')
+   need({k:file(k) for k in old}==old and all(stat.S_IMODE((Path('/')/k).lstat().st_mode)==0o644 for k in old) and all(not os.path.lexists('/'+k) for k in expected if k not in old),'exact upstream restore postimage/mode mismatch')
   except BaseException:
    for k in reversed(changed):
     if k in old:need(file(k)==old[k],'intervening rollback hook drift')

@@ -61,7 +61,7 @@ def preview(text,product,info=None):
     marker='SOURCE_OFFER=None # NORMAL_SOURCE_OFFER_TEMPLATE'
     so.need(text.count(marker)==1,'active preview source-offer template drift')
     data=metadata(product,info)
-    data['scope']='read-only-preview';data['full_release']=False
+    data['scope']='local-owned-functional-preview';data['full_release']=False
     return text.replace(marker,'SOURCE_OFFER='+repr(data)+' # NORMAL_SOURCE_OFFER_RENDERED')
 
 def rendered(folder,product,info=None):
