@@ -5,6 +5,8 @@ on port 8006. Independent community software, not a Proxmox product.
 
 [Deutsch](README.de.md) · **[Download 1.2.0](https://github.com/mbuse79/zfs-manager-pve/releases/tag/v1.2.0)** · **[Install / upgrade](docs/INSTALL-1.2.0.md)** · [Cluster guide](docs/CLUSTER-INSTALL.md)
 
+> **New: signed functional previews** — [ZFS Manager 1.2.2-rc1](https://github.com/mbuse79/zfs-manager-pve/releases/tag/functional-preview-1.2.2-rc1) · [Replication Manager 0.9.1-rc1](https://github.com/mbuse79/zfs-replication-manager-pve/releases/tag/functional-preview-0.9.1-rc1). Standalone clean PVE 9.3.1 test systems only; inactive by default, explicit signed local opt-in. No cluster/production use or legacy upgrade.
+
 > **Separate read-only CLI previews for clean, non-production PVE 9.3.1 test systems:** [ZFS Manager 1.2.1-rc6](https://github.com/mbuse79/zfs-manager-pve/releases/tag/preview-1.2.1-rc6) · [Replication Manager 0.9.0-rc6](https://github.com/mbuse79/zfs-replication-manager-pve/releases/tag/preview-0.9.0-rc6). Installable DEBs with signed review metadata; fresh installation/removal tested. Not an upgrade for 1.2.0 or existing installations; no GUI integration, automatic schedules or write/restore activation. The stable 1.2.0 instructions below remain unchanged.
 >
 > **Deutsch:** Separate Nur-Lese-Kommandozeilen-Vorschauen für frische PVE-9.3.1-Testsysteme. Keine Aktualisierung vorhandener Installationen, keine GUI-Integration, keine automatischen Jobs und keine Schreib-/Restore-Freigabe. Stabile Version 1.2.0 siehe unten. [Kompatibilitätsbericht / compatibility report](https://github.com/mbuse79/zfs-manager-pve/issues/new?template=compatibility_report.yml).

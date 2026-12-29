@@ -5,6 +5,8 @@ auf Port 8006 verwalten. Unabhängiges Community-Projekt.
 
 [English](README.md) · **[Version 1.2.0 herunterladen](https://github.com/mbuse79/zfs-manager-pve/releases/tag/v1.2.0)** · **[Installieren / aktualisieren](docs/INSTALL-1.2.0.md)** · [Clusteranleitung](docs/CLUSTER-INSTALL.md)
 
+> **Neu: signierte Funktionsvorschauen** — [ZFS Manager 1.2.2-rc1](https://github.com/mbuse79/zfs-manager-pve/releases/tag/functional-preview-1.2.2-rc1) · [Replication Manager 0.9.1-rc1](https://github.com/mbuse79/zfs-replication-manager-pve/releases/tag/functional-preview-0.9.1-rc1). Nur eigenständige, saubere PVE-9.3.1-Testsysteme; standardmäßig inaktiv, ausdrücklich signierte lokale Freigabe. Kein Cluster-/Produktiveinsatz oder Upgrade von Altversionen.
+
 > **Separate Nur-Lese-Kommandozeilen-Vorschauen für frische, nicht produktive PVE-9.3.1-Testsysteme:** [ZFS Manager 1.2.1-rc6](https://github.com/mbuse79/zfs-manager-pve/releases/tag/preview-1.2.1-rc6) · [Replication Manager 0.9.0-rc6](https://github.com/mbuse79/zfs-replication-manager-pve/releases/tag/preview-0.9.0-rc6). Installierbare DEBs mit signierten Prüfnachweisen; Neuinstallation und Entfernung getestet.
 >
 > Keine Aktualisierung von 1.2.0 oder anderen bestehenden Installationen, keine GUI-Integration, keine automatischen Jobs und keine Schreib-/Restore-Freigabe. Die Anleitung für die stabile Version 1.2.0 bleibt unverändert. [Kompatibilitätsbericht](https://github.com/mbuse79/zfs-manager-pve/issues/new?template=compatibility_report.yml).
