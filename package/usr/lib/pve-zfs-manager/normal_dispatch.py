@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 """Private normal release source candidate, local root manual snapshot only.
-No automatic activation. Public release verification has no approved trust roots.
+No automatic activation. Release-cycle keys verify public release identity; a distinct signed runtime capability is required and not automatically provisioned.
 This module is not installed/connected to legacy HTTP, commands, timers or cron.
 """
 import argparse,grp,hashlib,hmac,json,os,re,stat,subprocess,sys,time
@@ -37,7 +37,7 @@ def require_release(product):
  """
  get_root();P.need(product in PRODUCTS and HERE==Path('/usr/lib')/product,'installed product path required')
  import release_gate as gate, normal_payload as normal, source_offer as so
- gate.trust() # no trusted roots in this private source, blocks all real dispatch today
+ gate.trust() # independently designated public release pins; runtime capability separately required
  build=path_root(HERE/'BUILD.json');identity=json.loads(build.read_bytes())
  P.need(P.exact(identity,('schema','version','build_id')) and identity['schema']==1,'build identity')
  evidence=path_root(Path('/var/lib')/product/'normal-release-evidence',directory=True)

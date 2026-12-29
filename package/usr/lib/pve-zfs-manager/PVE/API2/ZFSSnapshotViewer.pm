@@ -232,6 +232,7 @@ sub _parse_snapshot_row {
 sub _normal_storage_presence {
     return { status => 'unavailable', reason => 'zfs-device-unavailable', actions_performed => 0 }
         unless -c '/dev/zfs' && -x '/usr/sbin/zfs' && -x '/usr/sbin/zpool';
+    return { status => 'unavailable', reason => 'zfs-kernel-module-unavailable', actions_performed => 0 } unless -d '/sys/module/zfs';
     my ($fh, @rows);
     my $ok = eval {
         local $SIG{ALRM} = sub { die "ZFS readonly presence timeout\n" };
@@ -275,7 +276,7 @@ __PACKAGE__->register_method({
     code => sub {
         my ($param) = @_;
         my $presence = _normal_storage_presence();
-        return [] if $presence->{status} eq 'no-pools' || $presence->{reason} eq 'zfs-device-unavailable';
+        return [] if $presence->{status} eq 'no-pools' || $presence->{reason} eq 'zfs-device-unavailable' || $presence->{reason} eq 'zfs-kernel-module-unavailable';
         die "ZFS read-only inventory unavailable\n" unless $presence->{status} eq 'available';
         my @rows;
         my $err;
@@ -347,7 +348,7 @@ __PACKAGE__->register_method({
     code => sub {
         my ($param) = @_;
         my $presence = _normal_storage_presence();
-        return [] if $presence->{status} eq 'no-pools' || $presence->{reason} eq 'zfs-device-unavailable';
+        return [] if $presence->{status} eq 'no-pools' || $presence->{reason} eq 'zfs-device-unavailable' || $presence->{reason} eq 'zfs-kernel-module-unavailable';
         die "ZFS read-only inventory unavailable\n" unless $presence->{status} eq 'available';
         my @rows;
         my $fh;

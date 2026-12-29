@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 """Private normal-build prototype. No installation, signing, upload or publication.
-Consumes the *already verified* source tree plus gate-rendered map. This draft has no real
-public keys or authorized source and cannot claim readiness. See REVIEW.md.
+Consumes independently verified source and gate-rendered artifact map. Public release-cycle pins
+verify actual source and receipts; the builder never signs, uploads, or grants runtime capability.
 """
 import json, os, re, stat, tempfile, subprocess, hashlib
 from pathlib import Path
 from full_payload_check import check, normalized, need, sha
 PRODUCTS={
-'pve-zfs-manager':{'manager_patch.py','PVE/API2/ZFSSnapshotViewer.pm','zfsm_cli.py'},
-'pve-zfs-replication-manager':{'dashboard.js','PVE/API2/ZFSReplicationManager.pm','cli_entry.py'},
+'pve-zfs-manager':{'manager_patch.py','PVE/API2/ZFSSnapshotViewer.pm','zfsm_cli.py','readonly_preview.py'},
+'pve-zfs-replication-manager':{'dashboard.js','PVE/API2/ZFSReplicationManager.pm','cli_entry.py','readonly_preview.py'},
 }
 def expected(source,product,version,maintainer,commit,rendered):
     need(product in PRODUCTS and re.fullmatch(r'[0-9]+(?:\.[0-9]+){2}(?:-[a-z]+[0-9]+)?',version),'normal version required')

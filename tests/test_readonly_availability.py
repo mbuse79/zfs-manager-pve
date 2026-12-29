@@ -9,7 +9,10 @@ class T(unittest.TestCase):
   d=Mock();d.lstat.return_value=types.SimpleNamespace(st_mode=0o20600);d.is_symlink.return_value=False
   for rc,out,err,expected in [(0,'tank\n','','available'),(0,'','','no-pools'),(1,'','no pools available\n','no-pools'),(1,'','permission denied','unavailable')]:
    with self.subTest(rc=rc,out=out,err=err):
-    p=Mock(return_value=types.SimpleNamespace(returncode=rc,stdout=out,stderr=err));self.assertEqual(R.probe_availability(d,p)['status'],expected);self.assertEqual(p.call_args.args[0],['/usr/sbin/zpool','list','-H','-o','name'])
+    p=Mock(return_value=types.SimpleNamespace(returncode=rc,stdout=out,stderr=err));module=Mock();module.is_dir.return_value=True;self.assertEqual(R.probe_availability(d,p,module)['status'],expected);self.assertEqual(p.call_args.args[0],['/usr/sbin/zpool','list','-H','-o','name'])
+ def test_static_device_without_loaded_kernel_never_calls_zpool(self):
+  d=Mock();d.lstat.return_value=types.SimpleNamespace(st_mode=0o20600);d.is_symlink.return_value=False;module=Mock();module.is_dir.return_value=False;runner=Mock()
+  self.assertEqual(R.probe_availability(d,runner,module)['reason'],'zfs-kernel-module-unavailable');runner.assert_not_called()
  def test_missing_yearly_not_configured_never_create(self):
   with tempfile.TemporaryDirectory() as td:
    p=Path(td)/'missing';r=Mock();rows=R.retention_facts({'yearly':p},r);self.assertEqual(rows,[dict(label='yearly',status='not-configured',keep=None,configured=False)]);r.assert_not_called();self.assertFalse(p.exists())

@@ -5,6 +5,7 @@ import argparse,json,os,stat,subprocess,sys
 from pathlib import Path
 sys.dont_write_bytecode=True
 PRODUCTS=('pve-zfs-manager','pve-zfs-replication-manager')
+SOURCE_OFFER=None # NORMAL_SOURCE_OFFER_TEMPLATE
 PVE='/usr/bin/pvesh';ZFS='/usr/sbin/zfs'
 PVE_INVENTORY=[PVE,'get','/cluster/resources','--type','vm','--output-format','json']
 ZFS_INVENTORY=[ZFS,'list','-H','-p','-t','filesystem,volume','-o','name,guid,used']
@@ -18,12 +19,13 @@ def bounded_read(argv):
 
 RETENTION_FILES={'frequent':'/etc/cron.d/zfs-auto-snapshot','hourly':'/etc/cron.hourly/zfs-auto-snapshot','daily':'/etc/cron.daily/zfs-auto-snapshot','weekly':'/etc/cron.weekly/zfs-auto-snapshot','monthly':'/etc/cron.monthly/zfs-auto-snapshot','yearly':'/etc/cron.d/pve-zfs-manager-yearly'}
 
-def probe_availability(device=Path('/dev/zfs'),runner=subprocess.run):
+def probe_availability(device=Path('/dev/zfs'),runner=subprocess.run,module=Path('/sys/module/zfs')):
  """Never modprobe or activate ZFS. Distinguish genuinely empty from unavailable."""
  try:valid=stat.S_ISCHR(device.lstat().st_mode) and not device.is_symlink()
  except FileNotFoundError:valid=False
  except OSError:return {'status':'unavailable','reason':'zfs-device-check-failed'}
  if not valid:return {'status':'unavailable','reason':'zfs-device-unavailable'}
+ if not module.is_dir():return {'status':'unavailable','reason':'zfs-kernel-module-unavailable'}
  try:r=runner(['/usr/sbin/zpool','list','-H','-o','name'],capture_output=True,text=True,timeout=15,check=False,env={'PATH':'/usr/bin:/usr/sbin','LC_ALL':'C'})
  except (OSError,subprocess.SubprocessError):return {'status':'unavailable','reason':'pool-query-failed'}
  if (r.returncode==0 and not r.stdout.strip()) or (r.returncode in (0,1) and not r.stdout.strip() and r.stderr.strip()=='no pools available'):return {'status':'no-pools','reason':'no-imported-pools'}
@@ -73,7 +75,7 @@ def main(product,argv=None):
  parser=argparse.ArgumentParser(description='Read-only source preview; no scheduler, replication, restore or snapshot mutations')
  parser.add_argument('command', choices=['source-offer','capacity' if product==PRODUCTS[0] else 'inventory'])
  args=parser.parse_args(argv)
- if args.command=='source-offer':out={'product':product,'status':'review-only','public_release':False}
+ if args.command=='source-offer':out=SOURCE_OFFER if SOURCE_OFFER is not None else {'product':product,'status':'review-only','public_release':False}
  else:
   if os.geteuid()!=0:raise ValueError('local root required for host inventory; no privilege escalation')
   out=manager_report() if product==PRODUCTS[0] else mr_report()

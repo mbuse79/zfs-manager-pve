@@ -5,10 +5,10 @@ import subprocess, tempfile, hashlib, json, re, sys, stat, zipfile
 from pathlib import Path
 PRODUCTS={'pve-zfs-manager':'manager_patch.py','pve-zfs-replication-manager':'dashboard.js','installer':None}
 INSTALLER_RELEASE_MEMBERS=('LICENSE','THIRD_PARTY_NOTICES.md','NOTICE-SUPPLEMENT.md','PROVENANCE.md','README.md','install.sh','installer.py','planner.py','lab.py','fixture.py','events.py','fleet_lab.py')
-REPOSITORIES={'pve-zfs-manager':'mbuse79/zfs-manager-pve'}
+REPOSITORIES={'pve-zfs-manager': 'mbuse79/zfs-manager-pve', 'pve-zfs-replication-manager': 'mbuse79/zfs-replication-manager-pve'}
 # Pin the independent reviewer before freezing sources. Never accept a key from the manifest.
-REVIEW_KEY=None
-CONTACTS={'pve-zfs-manager':'https://github.com/mbuse79/zfs-manager-pve/issues'}
+REVIEW_KEY=b'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZIKaqMN08zmTyyVsQ6rwsPSgkMpFjOcPCSZZf5KFqc0=\n-----END PUBLIC KEY-----\n'
+CONTACTS={'pve-zfs-manager': 'https://github.com/mbuse79/zfs-manager-pve/issues', 'pve-zfs-replication-manager': 'https://github.com/mbuse79/zfs-replication-manager-pve/issues'}
 def signature(raw,sig,key=None):
     if key is None:key=REVIEW_KEY
     need(key is not None and len(sig)==64,'independent Ed25519 approval absent')
