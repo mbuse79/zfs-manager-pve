@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 """Read-only source preview. No PVE patching, service, network or job activation."""
-import argparse,json,os,stat,subprocess,sys
+import argparse,json,os,stat,subprocess,sys,time
 from pathlib import Path
 sys.dont_write_bytecode=True
 PRODUCTS=('pve-zfs-manager','pve-zfs-replication-manager')
@@ -46,14 +46,30 @@ def retention_facts(paths=RETENTION_FILES,reader=None):
   out.append({'label':label,'status':'configured' if ok else 'unavailable','keep':keep if ok else None,'configured':True if ok else None})
  return out
 
-def manager_report(probe=probe_availability,retention=retention_facts):
+def manager_report(probe=probe_availability,retention=retention_facts,*,offset=0,limit=10,expected=None):
  from zfsm_capacity import collect_report,AuditError
- available=probe();facts=retention();base={'product':PRODUCTS[0],'mode':'read-only-source-preview','actions_performed':False,'retention_verified':all(r['configured'] is True for r in facts),'retention':facts,'availability':available}
+ deadline=time.monotonic()+26;available=probe();facts=retention();base={'product':PRODUCTS[0],'mode':'read-only-source-preview','actions_performed':False,'retention_verified':all(r['configured'] is True for r in facts),'retention':facts,'availability':available}
  if available['status']!='available':return dict(base,capacity=None,total_snapshots=0 if available['status']=='no-pools' else None)
- try:out=collect_report(cron_files={})
- except (AuditError,OSError,subprocess.SubprocessError,ValueError):return dict(base,availability={'status':'unavailable','reason':'snapshot-query-failed'},capacity=None,total_snapshots=None)
+ # Use exactly the already observed configured/disabled/unknown policy. No
+ # second cron read and no false null policy in the nested capacity report.
+ policy={r['label']:r['keep'] if r['configured'] is True else None for r in facts}
+ try:
+  remain=deadline-time.monotonic()
+  if remain<=0:raise ValueError('capacity report expired')
+  out=collect_report(policy=policy,offset=offset,limit=limit,expected=expected,timeout=min(25,remain))
+ except (AuditError,OSError,subprocess.SubprocessError,ValueError) as e:return dict(base,availability={'status':'unavailable','reason':getattr(e,'reason','snapshot-query-failed')},capacity=None,total_snapshots=None)
  require(out.get('actions_performed') is False,'unexpected action')
  return dict(base,capacity=out,total_snapshots=out['total_snapshots'])
+def manager_snapshot_page(probe=probe_availability,*,offset=0,limit=100,expected=None,prefix=None):
+ from zfsm_capacity import collect_snapshot_page,page_args,AuditError
+ page_args(offset,limit,expected,prefix);deadline=time.monotonic()+26;available=probe();base={'product':PRODUCTS[0],'mode':'read-only-source-preview','actions_performed':False,'availability':available,'snapshot_page':None}
+ if available['status']!='available':return dict(base,total_snapshots=0 if available['status']=='no-pools' else None)
+ try:
+  remain=deadline-time.monotonic()
+  if remain<=0:raise ValueError('snapshot report expired')
+  page=collect_snapshot_page(offset=offset,limit=limit,expected=expected,prefix=prefix,timeout=min(25,remain))
+ except (AuditError,OSError,subprocess.SubprocessError,ValueError) as e:return dict(base,availability={'status':'unavailable','reason':getattr(e,'reason','snapshot-query-failed')},total_snapshots=None)
+ require(page['actions_performed'] is False,'unexpected action');return dict(base,snapshot_page=page,total_snapshots=page['total_snapshots'])
 
 def mr_report(run=bounded_read,probe=probe_availability):
  from inventory import discover_guests
@@ -73,12 +89,17 @@ def mr_report(run=bounded_read,probe=probe_availability):
 def main(product,argv=None):
  require(product in PRODUCTS,'unknown product')
  parser=argparse.ArgumentParser(description='Read-only source preview; no scheduler, replication, restore or snapshot mutations')
- parser.add_argument('command', choices=['source-offer','capacity' if product==PRODUCTS[0] else 'inventory'])
+ parser.add_argument('command', choices=['source-offer','capacity','snapshots'] if product==PRODUCTS[0] else ['source-offer','inventory'])
+ parser.add_argument('--offset',type=int,default=0);parser.add_argument('--limit',type=int);parser.add_argument('--expected-sha256');parser.add_argument('--dataset-prefix')
  args=parser.parse_args(argv)
+ if args.command in ('source-offer','inventory'):require(args.offset==0 and args.limit is None and args.expected_sha256 is None and args.dataset_prefix is None,'page arguments not admitted for this command')
  if args.command=='source-offer':out=SOURCE_OFFER if SOURCE_OFFER is not None else {'product':product,'status':'review-only','public_release':False}
  else:
   if os.geteuid()!=0:raise ValueError('local root required for host inventory; no privilege escalation')
-  out=manager_report() if product==PRODUCTS[0] else mr_report()
+  if args.command=='capacity':
+   require(args.dataset_prefix is None,'dataset prefix only for snapshots');out=manager_report(offset=args.offset,limit=10 if args.limit is None else args.limit,expected=args.expected_sha256)
+  elif args.command=='snapshots':out=manager_snapshot_page(offset=args.offset,limit=100 if args.limit is None else args.limit,expected=args.expected_sha256,prefix=args.dataset_prefix)
+  else:out=mr_report()
  print(json.dumps(out,sort_keys=True,ensure_ascii=False));return 0
 if __name__=='__main__':
  try:

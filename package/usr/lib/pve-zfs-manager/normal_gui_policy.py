@@ -20,6 +20,24 @@ def perl(cls,product,query,entry_sha=None):
  if entry_sha is not None:need(type(entry_sha) is str and re.fullmatch(r"[a-f0-9]{64}",entry_sha),"exact entrypoint SHA required")
  pin_import="use Digest::SHA qw(sha256_hex);\nuse Fcntl qw(O_RDONLY O_NOFOLLOW);\n" if entry_sha else ""
  pin_check=("\n  for my $dir ('/usr','/usr/lib','/usr/lib/"+product+"') { my @d=lstat($dir); die \"Unsafe root entry directory\" unless @d && -d _ && ! -l _ && $d[4] == 0 && !($d[2] & 0022); }\n  sysopen(my $fh,$path,O_RDONLY|O_NOFOLLOW) or die \"Cannot open pinned entrypoint\"; binmode($fh); my @f=stat($fh); die \"Entrypoint identity drift\" unless @f && $f[0]==$s[0] && $f[1]==$s[1] && $f[7]<=1048576; my $sha=Digest::SHA->new(256)->addfile($fh)->hexdigest; close($fh); die \"Entrypoint SHA mismatch\" unless $sha eq '__ENTRY_SHA__';\n".replace('__ENTRY_SHA__',entry_sha) if entry_sha else "")
+ manager=product=='pve-zfs-manager'
+ allowed_query=" || $query eq 'snapshots'" if manager else ""
+ page_handler=(r"""  if ($query eq 'capacity' || $query eq 'snapshots') {
+    my $offset = $opts->{offset} // 0; my $limit = $opts->{limit} // ($query eq 'capacity' ? 10 : 100);
+    die "Invalid read-only page" unless $offset =~ /\A[0-9]+\z/ && $offset<=200000 && $limit =~ /\A[0-9]+\z/ && $limit>=1 && $limit<=200;
+    push @args, '--offset', "$offset", '--limit', "$limit";
+    my $token=$opts->{'expected-sha256'};
+    die "Page token required" if $offset && !defined($token);
+    if (defined($token)) { die "Invalid page token" unless $token =~ /\A[a-f0-9]{64}\z/; push @args, '--expected-sha256', $token; }
+    my $prefix=$opts->{'dataset-prefix'};
+    if (defined($prefix)) { die "Invalid dataset filter" unless $query eq 'snapshots' && length($prefix)<=255 && $prefix =~ /\A[A-Za-z0-9_.:~\/-]+\z/; push @args, '--dataset-prefix', $prefix; }
+  } else { die "Unexpected read-only arguments" if keys(%$opts); }
+""" if manager else '  die "Unexpected read-only arguments" if keys(%$opts);\n')
+ page_props=",offset=>{type=>'integer',optional=>1,minimum=>0,maximum=>200000},limit=>{type=>'integer',optional=>1,minimum=>1,maximum=>200},'expected-sha256'=>{type=>'string',optional=>1,maxLength=>64}" if manager else ""
+ capacity_code="my ($p)=@_; my %args=%$p; delete $args{node}; return report('"+query+"',\\%args);" if manager else "return report('"+query+"',{});"
+ snapshot_route=("""__PACKAGE__->register_method({name=>'normal_readonly_snapshots',path=>'snapshots',method=>'GET',protected=>1,proxyto=>'node',
+ permissions=>{check=>['perm','/nodes/{node}',['Sys.Audit']]},description=>'Bounded read-only snapshot page; no activation.',
+ parameters=>{additionalProperties=>0,properties=>{node=>get_standard_option('pve-node')"""+page_props+",'dataset-prefix'=>{type=>'string',optional=>1,maxLength=>255}}},\n returns=>{type=>'object',additionalProperties=>1},code=>sub { my ($p)=@_; my %args=%$p; delete $args{node}; return report('snapshots',\\%args); } });\n" if manager else '')
  return f"""package PVE::API2::{cls};
 use strict; use warnings;
 use base qw(PVE::RESTHandler);
@@ -28,14 +46,17 @@ use PVE::Tools qw(run_command);
 use JSON::PP qw(decode_json);
 {pin_import}# Explicit read-only conversion; no legacy writes, no scheduler or service actions.
 sub report {{
-  my ($query)=@_;
-  die "Invalid fixed read-only command" unless $query eq '{query}' || $query eq 'source-offer';
+  my ($query,$opts)=@_;
+  die "Invalid fixed read-only command" unless $query eq '{query}' || $query eq 'source-offer'{allowed_query};
+  die "Invalid read-only arguments" unless ref($opts) eq 'HASH';
+  my @args=($query);
+{page_handler}
   my $path='/usr/lib/{product}/readonly_preview.py';
   my @s=lstat($path);
   die "Untrusted read-only entrypoint" unless @s && -f _ && ! -l _ && $s[4] == 0 && !($s[2] & 0022);
   {pin_check}my $body='';
   local %ENV=(PATH=>'/usr/bin:/usr/sbin',LC_ALL=>'C');
-  run_command(['/usr/bin/python3','-IB',$path,$query],timeout=>30,
+  run_command(['/usr/bin/python3','-IB',$path,@args],timeout=>30,
        outfunc=>sub {{ $body .= $_[0]."\\n"; die "Bounded report exceeded" if length($body)>8_000_000; }});
   my $r=decode_json($body);
   die "Unexpected report" unless ref($r) eq 'HASH' && ($r->{{product}}//'') eq '{product}';
@@ -45,16 +66,48 @@ sub report {{
 __PACKAGE__->register_method({{name=>'normal_readonly_report',path=>'{query}',method=>'GET',protected=>1,proxyto=>'node',
  permissions=>{{check=>['perm','/nodes/{{node}}',['Sys.Audit']]}},
  description=>'Read-only local ZFS report; no activation.',
- parameters=>{{additionalProperties=>0,properties=>{{node=>get_standard_option('pve-node')}}}},
- returns=>{{type=>'object',additionalProperties=>1}},code=>sub {{ return report('{query}'); }} }});
+ parameters=>{{additionalProperties=>0,properties=>{{node=>get_standard_option('pve-node'){page_props}}}}},
+ returns=>{{type=>'object',additionalProperties=>1}},code=>sub {{ {capacity_code} }} }});
+{snapshot_route}
 __PACKAGE__->register_method({{name=>'source_offer',path=>'source-offer',method=>'GET',protected=>1,proxyto=>'node',
  permissions=>{{check=>['perm','/nodes/{{node}}',['Sys.Audit']]}},
  description=>'Corresponding source information only.',
  parameters=>{{additionalProperties=>0,properties=>{{node=>get_standard_option('pve-node')}}}},
- returns=>{{type=>'object',additionalProperties=>1}},code=>sub {{ return report('source-offer'); }} }});
+ returns=>{{type=>'object',additionalProperties=>1}},code=>sub {{ return report('source-offer',{{}}); }} }});
 1;
 """
+def manager_panel(title,id,route):
+ return """        // BEGIN BUMAVORY NORMAL READONLY ID
+        if (caps.nodes['Sys.Audit']) {
+            (function(){
+                var load=function(p,mode,offset,token,prefix){
+                    if(!p||p.destroyed||p.normalBusy)return;p.normalBusy=true;
+                    var refresh=p.down('#normal-refresh'),next=p.down('#normal-next'),prev=p.down('#normal-prev');
+                    [refresh,next,prev].forEach(function(b){b.setDisabled(true);});
+                    var params={offset:offset,limit:mode==='capacity'?50:100};
+                    if(token)params['expected-sha256']=token;
+                    if(mode==='snapshots'&&prefix)params['dataset-prefix']=prefix;
+                    Proxmox.Utils.API2Request({url:'/nodes/'+encodeURIComponent(nodename)+'/ROUTE/'+mode,method:'GET',params:params,timeout:45000,
+                      success:function(res){if(p.destroyed)return;p.normalBusy=false;refresh.setDisabled(false);var d=res.result.data||{},body=mode==='capacity'?d.capacity:d.snapshot_page,pg=body&&body.page;
+                        p.normalMode=mode;p.normalOffset=offset;p.normalPrefix=prefix;p.normalToken=pg&&pg.expected_sha256;p.normalNext=pg&&pg.next_offset;p.normalLimit=params.limit;
+                        p.update('<pre>'+Ext.String.htmlEncode(JSON.stringify(d,null,2))+'</pre>');
+                        prev.setDisabled(!pg||offset===0||!p.normalToken);next.setDisabled(!pg||p.normalNext===null||p.normalNext===undefined||!p.normalToken);},
+                      failure:function(){if(p.destroyed)return;p.normalBusy=false;refresh.setDisabled(false);p.update('<p>Read-only report unavailable; refresh first page.</p>');}});
+                };
+                me.items.push({xtype:'panel',title:'TITLE',itemId:'ID',iconCls:'fa fa-database',bodyPadding:10,scrollable:true,
+                    html:'<p>Read-only preview. No automatic jobs or storage changes.</p>',tbar:[
+                      {text:gettext('Refresh'),itemId:'normal-refresh',iconCls:'fa fa-refresh',handler:function(b){var p=b.up('#ID');load(p,p.normalMode||'capacity',0,null,p.down('#normal-prefix').getValue()||'');}},
+                      {text:gettext('Capacity'),handler:function(b){var p=b.up('#ID');load(p,'capacity',0,null,'');}},
+                      {text:gettext('Snapshots'),handler:function(b){var p=b.up('#ID');load(p,'snapshots',0,null,p.down('#normal-prefix').getValue()||'');}},
+                      {xtype:'textfield',itemId:'normal-prefix',emptyText:'Dataset prefix (snapshots)',width:190},
+                      {text:gettext('Previous'),itemId:'normal-prev',disabled:true,handler:function(b){var p=b.up('#ID');load(p,p.normalMode,Math.max(0,p.normalOffset-p.normalLimit),p.normalToken,p.normalPrefix);}},
+                      {text:gettext('Next'),itemId:'normal-next',disabled:true,handler:function(b){var p=b.up('#ID');load(p,p.normalMode,p.normalNext,p.normalToken,p.normalPrefix);}}
+                    ]});
+            })();
+        }
+        // END BUMAVORY NORMAL READONLY ID""".replace('TITLE',title).replace('ID',id).replace('ROUTE',route)
 def panel(title,id,route,query):
+ if query=='capacity':return manager_panel(title,id,route)
  return f"""        // BEGIN BUMAVORY NORMAL READONLY {id}
         if (caps.nodes['Sys.Audit']) {{
             me.items.push({{xtype:'panel',title:'{title}',itemId:'{id}',

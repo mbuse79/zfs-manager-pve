@@ -1,4 +1,4 @@
-# pve-zfs-manager 1.2.3-rc1 · PRIVATE next retention/restore candidate
+# pve-zfs-manager 1.2.3-rc2 · PRIVATE next cluster-scale read-only candidate
 
 Project idea, requirements and leadership: Matthias Buse. OpenAI Codex and Tüftel assisted software development. Existing copyright, AGPL-3.0-only and third-party licenses remain; see LICENSE, copyright, THIRD_PARTY_NOTICES.md, NOTICE-SUPPLEMENT.md, PROVENANCE.md and NORMAL-CURRENT-SCOPE.md. This source descends the exact independently reviewed published read-only Preview commit; unavailable historical private ancestry is not invented.
 
@@ -21,3 +21,5 @@ Fresh install only on supported clean PVE 9.3.1; broader upgrade/migration remai
 Source-first local-owned functional Preview, not an unrestricted production release. The published read-only Preview stays independently available and unchanged. New source/release and extension signatures, final exact binary acceptance and independent review remain prerequisites for public active functionality.
 
 Private successor: explicit retention planning/single-snapshot prune and non-destructive restore planning/verification are described in NEXT-RETENTION-RESTORE.md. No new public capability is issued.
+
+Private cluster-scale inventory and monitor freshness successor: see NEXT-CLUSTER-SCALE-READONLY.md.
