@@ -138,6 +138,50 @@ def incremental(source,target,base,next_label,commit,confirm=input,collect=D.col
   except BaseException:
    P.unique(q,receipt['plan']+'.incremental.registration.json',dict(plan=receipt['plan'],status='ambiguous-owned-registration-do-not-retry-or-delete'));raise
   P.unique(q,receipt['plan']+'.incremental.registration.json',dict(plan=receipt['plan'],status='owned-registration-complete'));return receipt
+def retention_view(name,keep,commit,label=None,expected=None,confirm=input,peer_names=()):
+ import normal_retention as A
+ with P.locked(D.shared_lock_dir()):
+  row=owner(name)
+  def bound(dataset):
+   P.need(dataset==name,'different retention source');return native_owner(row)
+  def known(dataset,snap):
+   return os.path.lexists(safe_dir(dirs()/'snapshot-records')/(P.digest(dataset+'@'+snap)+'.json'))
+  P.need(type(peer_names) in (tuple,list) and len(peer_names)<=4 and len(set(peer_names))==len(peer_names) and name not in peer_names,'unique explicit local peers')
+  admitted={p:owner(p) for p in peer_names}
+  def peer_evidence():
+   out={}
+   for peer,owned in admitted.items():
+    P.need(owned['pool_guid']==row['pool_guid'] and owned['guid']!=row['guid'],'peer exact same-pool distinct owner')
+    state=native_owner(owned);snaps=state['dataset']['snapshots'];facts={k:A.native_snapshot(peer+'@'+k) for k in snaps}
+    P.need(all(v['guid']==snaps[k] for k,v in facts.items()) and len({v['txg'] for v in facts.values()})==len(facts),'peer native order/identity drift')
+    newest=max(facts,key=lambda k:facts[k]['txg']) if facts else None
+    proof=positive_snapshot(owned,newest,state) if newest is not None and known(peer,newest) else None
+    out[peer]=dict(row=owned,snapshots=snaps,facts=facts,latest=newest,positive_latest=proof,guard=A.scope_guard(state,PRODUCT,peer))
+   return out
+  def collect():return A.proposal(row,keep,PRODUCT,bound,positive_snapshot,known,peers=peer_evidence)
+  if expected is not None:
+   P.need(label is not None,'explicit prune label required')
+   cap=T.capability_digest(PRODUCT)
+   def verify():P.need(T.require_extension(PRODUCT,'local-owned-retention')==commit and T.capability_digest(PRODUCT)==cap,'retention signed release changed')
+   return A.apply(safe_dir(dirs()/'retention'),PRODUCT,commit,label,expected,collect,confirm,verify=verify)
+  body=collect()
+  return dict(dataset=name,dataset_guid=row['guid'],keep=keep,explicit_peers=sorted(admitted),candidates=[dict(label=k,snapshot_guid=body['facts'][k]['guid'],plan_sha256=P.digest(A.plan_for(body,k,commit,PRODUCT))) for k in body['candidates']],protected=body['protected'],automatic=False)
+def restore_preview(source,label,target,commit):
+ with P.locked(D.shared_lock_dir()):
+  own=owner(source)
+  def bound(dataset):
+   P.need(dataset==source,'different restore source');state=native_owner(own);positive_snapshot(own,label,state);return state
+  body=R.proposed(source,label,target,collect=bound)
+  return dict(status='restore-to-new-target-plan-only',build=commit,source=source,label=label,target=target,source_guid=body['source_guid'],snapshot_guid=body['snapshot_guid'],estimated_bytes=body['estimate'],target_absent=True,preflight_sha256=P.digest(body),automatic=False,overwrites=False)
+def restore_verify(source,label,target):
+ with P.locked(D.shared_lock_dir()):
+  R.require_scope(source,label,target);a=owner(source);b=owner(target)
+  def evidence():
+   sa=native_owner(a);sb=native_owner(b);ra=positive_snapshot(a,label,sa);rb=positive_snapshot(b,label,sb)
+   P.need(a['pool_guid']==b['pool_guid'] and a['guid']!=b['guid'] and ra['snapshot_guid']==rb['snapshot_guid'],'restore snapshot GUID/identity mismatch')
+   creation=read(safe_dir(dirs()/'creation-proofs')/(b['creation_receipt']+'.json'));proof=read(safe_dir(dirs()/'snapshot-proofs')/(rb['receipt_sha256']+'.json'));receipt=proof['receipt'];P.need(creation['kind']=='full-send-new-target' and proof['kind']=='full-send' and creation['receipt']==receipt and receipt['dry_run']['stream_sha256']==receipt['stream']['stream_sha256'] and receipt['dry_run']['bytes']==receipt['stream']['bytes'] and receipt['dry_run']['dry_run'] is True and receipt['stream']['dry_run'] is False and P.valid_digest(receipt['stream']['stream_sha256']),'target not exact positive full-send restoration')
+   return dict(status='verified-new-target-snapshot-lineage',source_guid=a['guid'],target_guid=b['guid'],snapshot_guid=ra['snapshot_guid'],stream_sha256=receipt['stream']['stream_sha256'],stream_bytes=receipt['stream']['bytes'],source_snapshot_proof=ra['receipt_sha256'],target_snapshot_proof=rb['receipt_sha256'],mounted=False,guest_restore=False)
+  answer=evidence();P.need(evidence()==answer,'restore verification changed');return answer
 def jobdir(job):return safe_dir(safe_dir(dirs()/'jobs')/J.validate(job))
 def calendar(job):
  J.validate(job);return [datetime.fromtimestamp(job['start_utc']+i*job['interval_seconds'],timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC') for i in range(job['max_runs']) if job['start_utc']+i*job['interval_seconds']<job['end_utc']]
@@ -260,6 +304,10 @@ def main(argv=None):
  c=s.add_parser('snapshot');c.add_argument('dataset');c.add_argument('label')
  for action in ('replicate-new','restore-new'):
   c=s.add_parser(action);c.add_argument('source');c.add_argument('label');c.add_argument('target')
+ c=s.add_parser('retention-plan');c.add_argument('dataset');c.add_argument('keep',type=int);c.add_argument('--peer',action='append',default=[])
+ c=s.add_parser('retention-prune-one');c.add_argument('dataset');c.add_argument('keep',type=int);c.add_argument('label');c.add_argument('plan_sha256');c.add_argument('--peer',action='append',default=[])
+ for action in ('restore-plan','restore-verify'):
+  c=s.add_parser(action);c.add_argument('source');c.add_argument('label');c.add_argument('target')
  c=s.add_parser('incremental');c.add_argument('source');c.add_argument('target');c.add_argument('base');c.add_argument('next')
  c=s.add_parser('activate-job');c.add_argument('job_file')
  c=s.add_parser('scheduled-run');c.add_argument('jobid')
@@ -267,11 +315,15 @@ def main(argv=None):
  c=s.add_parser('gui-apply');c.add_argument('--both',action='store_true')
  c=s.add_parser('gui-revert');c.add_argument('planid')
  s.add_parser('gui-capability-proof')
- a=p.parse_args(argv);feature={'create-owned':'local-owned-create','snapshot':'local-recurring-snapshot','replicate-new':'local-owned-incremental','restore-new':'local-restore-new','incremental':'local-owned-incremental','activate-job':'local-recurring-snapshot','scheduled-run':'local-recurring-snapshot','stop-job':'local-recurring-snapshot','gui-apply':'local-readonly-gui-integration','gui-revert':'local-readonly-gui-integration','gui-capability-proof':'local-readonly-gui-integration'}[a.command]
+ a=p.parse_args(argv);feature={'create-owned':'local-owned-create','snapshot':'local-recurring-snapshot','replicate-new':'local-owned-incremental','restore-new':'local-restore-new','restore-plan':'local-restore-new','restore-verify':'local-restore-new','retention-plan':'local-owned-retention','retention-prune-one':'local-owned-retention','incremental':'local-owned-incremental','activate-job':'local-recurring-snapshot','scheduled-run':'local-recurring-snapshot','stop-job':'local-recurring-snapshot','gui-apply':'local-readonly-gui-integration','gui-revert':'local-readonly-gui-integration','gui-capability-proof':'local-readonly-gui-integration'}[a.command]
  commit=T.require_extension(PRODUCT,feature,interactive=a.command not in ('scheduled-run','gui-capability-proof'))
  if a.command=='create-owned':r=create_owned(a.dataset,a.quota,commit)
  elif a.command=='snapshot':r=snapshot(a.dataset,a.label,commit)
  elif a.command in ('replicate-new','restore-new'):r=full_send(a.source,a.label,a.target,commit)
+ elif a.command=='retention-plan':r=retention_view(a.dataset,a.keep,commit,peer_names=a.peer)
+ elif a.command=='retention-prune-one':r=retention_view(a.dataset,a.keep,commit,a.label,a.plan_sha256,peer_names=a.peer)
+ elif a.command=='restore-plan':r=restore_preview(a.source,a.label,a.target,commit)
+ elif a.command=='restore-verify':r=restore_verify(a.source,a.label,a.target)
  elif a.command=='incremental':r=incremental(a.source,a.target,a.base,a.next,commit)
  elif a.command=='activate-job':
   job=read(Path(a.job_file));P.need(job['release_capability_sha256']==T.capability_digest(PRODUCT),'job release capability mismatch')
