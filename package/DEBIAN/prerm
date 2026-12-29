@@ -50,9 +50,9 @@ normal_fresh(){
     normal_no_owned_units "$product" || return 1
     case "$product" in
       pve-zfs-manager)
-        set -- /usr/lib/pve-zfs-manager /usr/sbin/zfsm /usr/sbin/zfsm-manual /usr/sbin/pve-zfs-manager /usr/sbin/pve-zfs-manager-admin /usr/share/perl5/PVE/API2/ZFSSnapshotViewer.pm /usr/local/libexec/pve-zfs-manager /var/lib/pve-zfs-manager /etc/pve-zfs-manager /etc/cron.d/pve-zfs-manager-yearly ;;
+        set -- /usr/lib/pve-zfs-manager /usr/sbin/zfsm /usr/sbin/zfsm-local /usr/sbin/zfsm-manual /usr/sbin/pve-zfs-manager /usr/sbin/pve-zfs-manager-admin /usr/share/perl5/PVE/API2/ZFSSnapshotViewer.pm /usr/local/libexec/pve-zfs-manager /var/lib/pve-zfs-manager /etc/pve-zfs-manager /etc/cron.d/pve-zfs-manager-yearly ;;
       pve-zfs-replication-manager)
-        set -- /usr/lib/pve-zfs-replication-manager /usr/sbin/zrm /usr/sbin/zrm-manual /usr/sbin/zrm-manual-replication /usr/sbin/pve-zrm /usr/share/perl5/PVE/API2/ZFSReplicationManager.pm /var/lib/pve-zfs-replication-manager /etc/pve-zfs-replication-manager ;;
+        set -- /usr/lib/pve-zfs-replication-manager /usr/sbin/zrm /usr/sbin/zrm-local /usr/sbin/zrm-manual /usr/sbin/zrm-manual-replication /usr/sbin/pve-zrm /usr/share/perl5/PVE/API2/ZFSReplicationManager.pm /var/lib/pve-zfs-replication-manager /etc/pve-zfs-replication-manager ;;
       *) normal_block 'invalid product'; return 1 ;;
     esac
     for path in "$@"; do normal_absent "$root" "$path" || return 1; done
@@ -67,6 +67,8 @@ normal_remove(){
     case "$operation" in remove|purge) ;; upgrade|deconfigure|failed-upgrade) normal_block 'normal upgrade/deconfigure not reviewed'; return 1 ;; *) normal_block 'unknown removal action'; return 1 ;; esac
     normal_no_markers "$root" "$product" || return 1
     normal_no_owned_units "$product" || return 1
+    local_units=$(systemctl list-units --all --plain --no-legend --type=timer,service) || return 1
+    if printf "%s\n" "$local_units" | grep -Eq "^bumavory-cycle-.* (loaded|not-found) +(active|activating) "; then normal_block "explicit local schedule still active"; return 1; fi
     case "$product" in
       pve-zfs-manager) set -- /usr/share/perl5/PVE/API2/ZFSSnapshotViewer.pm /usr/local/libexec/pve-zfs-manager/guest_policy.py /var/lib/pve-zfs-manager/state.json /etc/cron.d/pve-zfs-manager-yearly ;;
       pve-zfs-replication-manager) set -- /usr/share/perl5/PVE/API2/ZFSReplicationManager.pm /var/lib/pve-zfs-replication-manager/integration.json ;;

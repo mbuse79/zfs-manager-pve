@@ -42,3 +42,11 @@ def reserve_atomic(root,job,now):
   else:row=dict(job_sha256=J.validate(job),next_index=0,last_status='never',last_slot=None,inflight=False,claim=None,receipt=None)
   new,decision=transition(job,row,now,'reserve');atomic(q,new);return decision
  finally:os.close(fd)
+def complete_atomic(root,job,now,claim,status,receipt):
+ p=secure_dir(root);fd=os.open(p/'lock',os.O_RDWR|os.O_NOFOLLOW)
+ try:
+  s=os.fstat(fd);J.need(stat.S_ISREG(s.st_mode) and s.st_uid==0 and stat.S_IMODE(s.st_mode)==0o600 and s.st_nlink==1,'unsafe scheduler lock')
+  fcntl.flock(fd,fcntl.LOCK_EX);q=p/'state.json';x=q.lstat()
+  J.need(stat.S_ISREG(x.st_mode) and not q.is_symlink() and x.st_uid==0 and stat.S_IMODE(x.st_mode)==0o600 and x.st_nlink==1,'unsafe scheduler state')
+  row=json.loads(q.read_text());new,decision=transition(job,row,now,'complete',claim=claim,status=status,receipt=receipt);atomic(q,new);return decision
+ finally:os.close(fd)

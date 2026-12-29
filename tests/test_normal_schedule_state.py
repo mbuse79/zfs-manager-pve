@@ -1,9 +1,9 @@
 import unittest
 import normal_schedule_state as S
-from test_normal_job_policy import T
+import test_normal_job_policy as fixture
 class State(unittest.TestCase):
  def setUp(self):
-  t=T();t.setUp();self.job=t.job;self.state=dict(t.state,claim=None,receipt=None);self.now=self.job['start_utc']
+  t=fixture.T();t.setUp();self.job=t.job;self.state=dict(t.state,claim=None,receipt=None);self.now=self.job['start_utc']
  def test_once_then_next(self):
   a,d=S.transition(self.job,self.state,self.now,'reserve');self.assertTrue(a['inflight']);self.assertEqual(d['status'],'due-explicit-authorized-slot')
   b,e=S.transition(self.job,a,self.now,'reserve');self.assertEqual(b,a);self.assertEqual(e['actions'],[])
