@@ -14,13 +14,13 @@ def require_extension(product,feature,*,interactive=True):
  # noninteractive parameter; this module exposes no executable entrypoint.
  P.need(os.geteuid()==0,'root required')
  if interactive:D.get_root()
- commit=D.require_release(product,interactive=interactive)
+ identity=D.verify_installed_release(product,interactive=interactive);commit=identity['commit']
  import release_gate as gate, source_offer as so
  e=D.path_root(Path('/var/lib')/product/'normal-release-evidence',directory=True)
  for name in ('extension-release.json','extension-release.json.sig'):D.path_root(e/name)
- body=gate.signed(e,'extension-release.json');runtime=gate.regular(e/'runtime-release.json')
+ body=gate.signed(e,'extension-release.json')
  features=body.get('features');P.need(type(features) is list and features==sorted(set(features)) and set(features)<=FEATURES and feature in features,'feature not independently released')
- expected=dict(purpose='normal-local-owned-extension-v1',product=product,commit=commit,runtime_capability_sha256=so.digest(runtime),features=features,scope='standalone-explicit-new-owned-filesystems-only')
+ expected=dict(purpose='normal-local-owned-extension-v1',**identity,features=features,scope='standalone-explicit-new-owned-filesystems-only')
  P.need(body==expected,'separate exact extension release capability absent or different')
  return commit
 

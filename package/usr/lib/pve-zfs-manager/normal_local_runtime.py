@@ -4,29 +4,32 @@
 No invocation or activation by default. Public entrypoints must perform independent
 release and local administrator admission; all direct kernel writers remain bounded.
 """
-import argparse,json,os,time
+import argparse,json,os,time,contextlib
 from pathlib import Path
 import normal_dispatch as D,normal_policy as P,normal_replication as R,normal_incremental as I,normal_job_policy as J
-def incremental_transaction(q,commit,source,target,base,next_label,source_guid,target_guid,base_guid,confirm=input,collect=D.collector):
+def incremental_transaction(q,commit,source,target,base,next_label,source_guid,target_guid,base_guid,confirm=input,collect=D.collector,scopecheck=lambda:None,target_scope=R.native_target_scope,shared_locked=False):
  # q is a private root state directory already bound to exact release/admission.
- with P.locked(D.shared_lock_dir()),P.locked(q):
-  e=I.proposed(source,target,base,next_label,source_guid,target_guid,base_guid,collect=collect)
+ with (contextlib.nullcontext() if shared_locked else P.locked(D.shared_lock_dir())),P.locked(q):
+  scopecheck();e=I.proposed(source,target,base,next_label,source_guid,target_guid,base_guid,collect=collect,target_scope=target_scope)
   now=int(time.time());plan=dict(purpose='local-owned-incremental-v1',build_id=commit,source=source,target=target,base=base,next=next_label,issued=now,expires=now+P.WINDOW,preimage=e)
   h=P.digest(plan);P.unique(q,h+'.incremental.plan.json',plan)
   P.need(confirm('Exact incremental plan SHA256 '+h+' : ').strip()==h,'explicit exact local authorization')
-  P.need(int(time.time())<plan['expires'] and I.proposed(source,target,base,next_label,source_guid,target_guid,base_guid,collect=collect)==e,'incremental preimage drift')
+  scopecheck();P.need(int(time.time())<plan['expires'] and I.proposed(source,target,base,next_label,source_guid,target_guid,base_guid,collect=collect,target_scope=target_scope)==e,'incremental preimage drift')
   dry=I.stream(source,target,base,next_label,True,e['estimate'])
-  P.need(int(time.time())<plan['expires'] and I.proposed(source,target,base,next_label,source_guid,target_guid,base_guid,collect=collect)==e,'dry run mutated state or expired')
+  scopecheck();P.need(int(time.time())<plan['expires'] and I.proposed(source,target,base,next_label,source_guid,target_guid,base_guid,collect=collect,target_scope=target_scope)==e,'dry run mutated state or expired')
   P.unique(q,h+'.incremental.consumed.json',dict(plan=h,dry=dry,issued=int(time.time())))
   try:
    real=I.stream(source,target,base,next_label,False,e['estimate']);P.need(real['bytes']==dry['bytes'] and real['stream_sha256']==dry['stream_sha256'],'incremental stream changed')
-   after=collect(source);ds=R.native_datasets();P.need(R.native_target_scope(target)==target_guid,'target scope changed')
+   after=collect(source);ds=R.native_datasets();P.need(target_scope(target)==target_guid,'target scope changed');scopecheck()
    post=I.verify_post(e,after,source,target,base,next_label,ds,D.native_storage_scope(source,target))
   except BaseException:
    P.unique(q,h+'.incremental.result.json',dict(plan=h,status='ambiguous-do-not-retry-or-delete'));raise
   receipt=dict(plan=h,status='same-lineage-incremental-complete',dry=dry,stream=real,**post);P.unique(q,h+'.incremental.result.json',receipt);return receipt
 def verify_owned(owned):
- J.owns(owned);name=owned['dataset'];g=D.scoped(name,D.read_cmd);P.need(g==owned['guid'],'owned dataset GUID changed');owner=D.collector(name);P.need(owner['dataset']['pool_guid']==owned['pool_guid'],'owned pool changed');return owner
+ J.owns(owned);name=owned['dataset'];g=D.scoped(name,D.read_cmd);P.need(g==owned['guid'],'owned dataset GUID changed')
+ raw=D.rows(D.read_cmd([D.ZFS,'get','-H','-p','-o','property,value,source','guid,refquota',name]),3);facts={k:(v,s) for k,v,s in raw}
+ P.need(facts.get('guid',(None,None))[0]==owned['guid'] and facts.get('refquota')==(str(owned['quota_bytes']),'local'),'owned exact quota/GUID changed')
+ state=D.collector(name);P.need(state['dataset']['guid']==owned['guid'] and state['dataset']['pool_guid']==owned['pool_guid'],'owned pool/GUID changed');return state
 def retention_plan(job,records,common_guids):
  owned=job['source'];state=verify_owned(owned);name=owned['dataset'];snapshots=state['dataset']['snapshots'];held=set();cloned=set()
  # Native liveness of holds and clone properties is checked for each positive owned candidate.

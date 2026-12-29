@@ -31,7 +31,7 @@ def path_root(p,*,directory=False):
  st=p.lstat();P.need(stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode) and st.st_nlink==1,'wrong evidence type')
  return p
 
-def require_release(product,*,interactive=True):
+def verify_installed_release(product,*,interactive=True):
  """Independent exact installed source and final artifact verification.
  No test key, URL, source manifest or user-supplied boolean can bypass trust.
  """
@@ -46,7 +46,7 @@ def require_release(product,*,interactive=True):
  # Validate immutable source and artifact, plus separately signed runtime capability.
  # Historical release availability/final receipts may have expired since publication;
  # never reuse an expired *build/promotion* authorization to promote anything.
- for name in ('release.json','release.json.sig','release.json.commit','source.zip','product.deb','receipt.json','receipt.json.sig','runtime-release.json','runtime-release.json.sig'):
+ for name in ('release.json','release.json.sig','release.json.commit','source.zip','product.deb','receipt.json','receipt.json.sig'):
   path_root(evidence/name)
  src=path_root(evidence/'source',directory=True)
  manifest=so.parse(gate.regular(evidence/'release.json'));gate.check_identity(product,identity['version'],identity['build_id'],manifest)
@@ -60,17 +60,16 @@ def require_release(product,*,interactive=True):
  P.need(old==dict(gate.binding(info,rendered,blob),issued=issued,expires=expires),'historical exact review mismatch')
  expected=normal.expected(src,product,identity['version'],gate.MAINTAINERS[product],identity['build_id'],rendered)
  inventory=normal.check(evidence/'product.deb',expected,normal.commit_epoch(raw_commit))
- runtime=gate.signed(evidence,'runtime-release.json')
- want=dict(purpose='runtime-local-manual-snapshot-v1',product=product,version=identity['version'],commit=identity['build_id'],
-           source_sha256=info['sha'],manifest_sha256=info['build'],artifact_sha256=so.digest(blob),
-           payload_inventory=inventory,final_review_sha256=so.digest(gate.regular(evidence/'receipt.json')),scope='standalone-tagged-scratch-snapshot-and-full-send-receive-only' if product=='pve-zfs-replication-manager' else 'standalone-tagged-scratch-only')
- P.need(runtime==want,'signed exact runtime capability absent or different')
  # Every installed package data file must match approved full bytes/modes, including this script.
  for n,(mode,raw) in expected['data'].items():
   f=path_root(Path('/')/n);P.need(stat.S_IMODE(f.stat().st_mode)==mode and f.read_bytes()==raw,'installed payload drift')
  # Package source and artifact gate are exact; install identity is never read from user plan.
  P.need(hmac.compare_digest(info['commit'],identity['build_id']),'identity drift')
- return identity['build_id']
+ return dict(product=product,version=identity['version'],commit=identity['build_id'],source_sha256=info['sha'],manifest_sha256=info['build'],artifact_sha256=so.digest(blob),payload_inventory=inventory,final_review_sha256=so.digest(gate.regular(evidence/'receipt.json')))
+def require_release(product):
+ # Old tagged-scratch public writers must never inherit extension authority.
+ # Their CLI wrappers remain available for an explicit fail-closed migration message.
+ raise ValueError('legacy manual writer disabled in this release; use independently authorized owned local entrypoint')
 
 def read_cmd(argv):
  """Fixed arguments supplied only by collector. No shell, no remote contact."""

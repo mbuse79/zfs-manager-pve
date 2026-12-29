@@ -21,20 +21,59 @@ def safe_dir(p):
 def dirs():
  D.path_root(ROOT.parent,directory=True);return safe_dir(ROOT)
 def owners():return safe_dir(dirs()/'owners')
-def owner(name):
+def owner_row(name):
  P.need(D.SCOPE.fullmatch(name),'owned scope')
- q=owners()/(P.digest(name)+'.json');r=read(q);J.owns(r);P.need(r['dataset']==name,'owner registry identity');L.verify_owned(r);return r
-def register(name,guid,pool,quota,receipt):
- r=dict(dataset=name,guid=guid,pool_guid=pool,creation_receipt=receipt,quota_bytes=quota,owner='normal-local-opt-in-v1');J.owns(r)
- P.unique(owners(),P.digest(name)+'.json',r);return r
+ q=owners()/(P.digest(name)+'.json');r=read(q);J.owns(r);P.need(r['dataset']==name,'owner registry identity')
+ proof=read(safe_dir(dirs()/'creation-proofs')/(r['creation_receipt']+'.json'))
+ P.need(P.digest(proof)==r['creation_receipt'] and P.exact(proof,('kind','dataset','guid','pool_guid','quota_bytes','receipt')) and proof['dataset']==name and proof['guid']==r['guid'] and proof['pool_guid']==r['pool_guid'] and proof['quota_bytes']==r['quota_bytes'],'owned creation proof identity')
+ receipt=proof['receipt'];P.need(type(receipt) is dict and ((proof['kind']=='create-owned' and receipt.get('status')=='new-owned-dataset-created' and receipt.get('guid')==r['guid'] and receipt.get('pool_guid')==r['pool_guid']) or (proof['kind']=='full-send-new-target' and receipt.get('status')=='full-send-complete' and receipt.get('target_guid')==r['guid'])),'owned receipt origin')
+ return r
+def native_owner_fast(row):
+ name=row['dataset'];P.need(owner_row(name)==row,'owner row replaced')
+ P.need(D.scoped(name,D.read_cmd)==row['guid'],'owned live identity changed')
+ raw=D.rows(D.read_cmd([D.ZFS,'get','-H','-p','-o','property,value,source','guid,refquota',name]),3);facts={k:(v,s) for k,v,s in raw}
+ pool=D.read_cmd([D.ZPOOL,'get','-H','-o','value','guid',name.split('/')[0]]).strip()
+ P.need(facts.get('guid',(None,None))[0]==row['guid'] and facts.get('refquota')==(str(row['quota_bytes']),'local') and pool==row['pool_guid'] and owner_row(name)==row,'owned quota/GUID/pool/registry drift')
+ return row['guid']
+def native_owner(row,delegate=D.collector):
+ name=row['dataset'];native_owner_fast(row);state=delegate(name)
+ P.need(state['dataset']['name']==name and state['dataset']['guid']==row['guid'] and state['dataset']['pool_guid']==row['pool_guid'],'owned collector identity changed')
+ native_owner_fast(row);return state
+def owner(name,delegate=D.collector):
+ row=owner_row(name);native_owner(row,delegate);return row
+def register(name,guid,pool,quota,receipt,kind):
+ proof=dict(kind=kind,dataset=name,guid=guid,pool_guid=pool,quota_bytes=quota,receipt=receipt)
+ r=dict(dataset=name,guid=guid,pool_guid=pool,creation_receipt=P.digest(proof),quota_bytes=quota,owner='normal-local-opt-in-v1');J.owns(r)
+ # Real receipt must originate from the consumed create/full-send transaction.
+ P.need((kind=='create-owned' and receipt.get('status')=='new-owned-dataset-created' and receipt.get('guid')==guid and receipt.get('pool_guid')==pool) or (kind=='full-send-new-target' and receipt.get('status')=='full-send-complete' and receipt.get('target_guid')==guid),'creation receipt mismatch')
+ s=D.collector(name);P.need(s['dataset']['guid']==guid and s['dataset']['pool_guid']==pool,'target registration live identity')
+ raw=D.rows(D.read_cmd([D.ZFS,'get','-H','-p','-o','property,value,source','guid,refquota',name]),3);facts={k:(v,t) for k,v,t in raw};P.need(facts.get('guid',(None,None))[0]==guid and facts.get('refquota')==(str(quota),'local'),'registration exact quota/GUID')
+ P.unique(safe_dir(dirs()/'creation-proofs'),r['creation_receipt']+'.json',proof);P.unique(owners(),P.digest(name)+'.json',r);native_owner(r);return r
+def positive_snapshot(row,label,state=None):
+ name=row['dataset'];P.need(P.token(label,P.LABEL),'owned snapshot label')
+ r=read(safe_dir(dirs()/'snapshot-records')/(P.digest(name+'@'+label)+'.json'));J.snapshot_record(r,row);P.need(r['label']==label,'owned label changed')
+ proof=read(safe_dir(dirs()/'snapshot-proofs')/(r['receipt_sha256']+'.json'))
+ P.need(P.digest(proof)==r['receipt_sha256'] and P.exact(proof,('kind','dataset','dataset_guid','label','snapshot_guid','receipt')) and proof['dataset']==name and proof['dataset_guid']==row['guid'] and proof['label']==label and proof['snapshot_guid']==r['snapshot_guid'],'owned snapshot receipt origin')
+ a=proof['receipt'];P.need(type(a) is dict and ((proof['kind']=='snapshot' and a.get('status')=='manual-snapshot-complete' and a.get('snapshot_guid')==r['snapshot_guid']) or (proof['kind']=='full-send' and a.get('status')=='full-send-complete' and a.get('snapshot_guid')==r['snapshot_guid'] and a.get('target_guid')==row['guid']) or (proof['kind']=='incremental' and a.get('status')=='same-lineage-incremental-complete' and a.get('target_snapshot_guid')==r['snapshot_guid'] and a.get('target_guid')==row['guid'])),'unrecognized owned snapshot receipt')
+ if state is None:
+  native_owner_fast(row);g=D.read_cmd([D.ZFS,'get','-H','-o','value','guid',name+'@'+label]).strip();P.need(g==r['snapshot_guid'],'owned snapshot live GUID differs')
+ else:P.need(state['dataset']['guid']==row['guid'] and state['dataset']['snapshots'].get(label)==r['snapshot_guid'],'owned snapshot live GUID differs')
+ return r
+def register_snapshot(row,label,guid,receipt,kind,delegate=D.collector):
+ s=native_owner(row,delegate);P.need(s['dataset']['snapshots'].get(label)==guid,'registration snapshot live identity')
+ proof=dict(kind=kind,dataset=row['dataset'],dataset_guid=row['guid'],label=label,snapshot_guid=guid,receipt=receipt)
+ record=dict(dataset_guid=row['guid'],label=label,snapshot_guid=guid,created_utc=int(time.time()),receipt_sha256=P.digest(proof),owned=True);J.snapshot_record(record,row)
+ P.unique(safe_dir(dirs()/'snapshot-proofs'),record['receipt_sha256']+'.json',proof)
+ P.unique(safe_dir(dirs()/'snapshot-records'),P.digest(row['dataset']+'@'+label)+'.json',record)
+ positive_snapshot(row,label,s);return record
 def all_snapshots():return dict(D.rows(D.read_cmd([D.ZFS,'list','-H','-t','snapshot','-o','name,guid']),2))
 def exact_confirm(plan,confirm=input):
  h=P.digest(plan);P.need(confirm('Exact operation plan SHA256 '+h+' : ').strip()==h,'explicit exact local authorization required');return h
 def create_scope(name,quota):
  P.need(type(name) is str and D.SCOPE.fullmatch(name) and type(quota) is int and 0<quota<=R.MAX_BYTES,'exact new scratch name/quota')
  P.need(not Path('/etc/pve/corosync.conf').exists(),'standalone required')
- node=os.uname().nodename.split('.')[0];members=D.jsonlist(D.read_cmd([D.PVE,'get','/cluster/status','--output-format','json']))
- P.need(len(members)==1 and members[0].get('name')==node and members[0].get('local')==1 and members[0].get('online')==1,'standalone identity')
+ node=os.uname().nodename.split('.')[0];pmx=json.loads(Path('/etc/pve/.members').read_text());P.need(pmx.get('nodename')==node and 'cluster' not in pmx,'standalone pmxcfs');P.need(D.read_cmd(['/usr/bin/pveversion']).strip().split('/')[1]=='9.3.1','PVE version unsupported');service=D.read_cmd([D.SYSTEM,'show','--property=LoadState,ActiveState','--','pve-cluster.service']);P.need('LoadState=loaded\n' in service and 'ActiveState=active\n' in service,'pmxcfs unavailable');members=D.jsonlist(D.read_cmd([D.PVE,'get','/cluster/status','--output-format','json']))
+ P.need(len(members)==1 and members[0].get('name')==node and members[0].get('local')==1 and members[0].get('online')==1 and members[0].get('type')=='node','standalone identity')
  P.need(D.jsonlist(D.read_cmd([D.PVE,'get','/nodes/'+node+'/tasks','--source','active','--output-format','json']))==[],'active PVE task')
  P.need(D.read_cmd([D.ZPOOL,'status','-x']).strip()=='all pools are healthy','pool health')
  facts=D.collect_sources(D.read_cmd,int(time.time()));D.proc_idle()
@@ -55,30 +94,50 @@ def create_owned(name,quota,commit,confirm=input):
   except BaseException:
    P.unique(q,h+'.result.json',dict(plan=h,status='ambiguous-do-not-retry-or-delete'));raise
   receipt=dict(plan=h,status='new-owned-dataset-created',guid=g,pool_guid=plan['pool_guid']);P.unique(q,h+'.result.json',receipt)
-  return register(name,g,plan['pool_guid'],quota,P.digest(receipt))
+  return register(name,g,plan['pool_guid'],quota,receipt,'create-owned')
 def snapshot(name,label,commit,confirm=input,collect=D.collector):
- owned=owner(name);q=safe_dir(dirs()/'snapshots');P.need(P.token(label,P.LABEL),'explicit label')
+ P.need(P.token(label,P.LABEL),'explicit label')
  with P.locked(D.shared_lock_dir()):
-  D._transaction(PRODUCT,argparse.Namespace(command='plan',dataset=name,label=label),commit,q,collect=collect)
+  owned=owner(name,collect);q=safe_dir(dirs()/'snapshots')
+  def bound(dataset):
+   P.need(dataset==name,'different snapshot source');return native_owner(owned,collect)
+  D._transaction(PRODUCT,argparse.Namespace(command='plan',dataset=name,label=label),commit,q,collect=bound)
   matches=[p for p in q.glob('*.plan.json') if read(p).get('dataset')==name and read(p).get('label')==label and read(p).get('build_id')==commit and not (q/(p.name.split('.')[0]+'.consumed.json')).exists()]
   P.need(len(matches)==1,'ambiguous or missing exact snapshot plan');h=matches[0].name.split('.')[0]
-  D._transaction(PRODUCT,argparse.Namespace(command='approve',plan=h),commit,q,collect=collect,confirm=confirm)
-  D._transaction(PRODUCT,argparse.Namespace(command='apply',plan=h),commit,q,collect=collect)
+  D._transaction(PRODUCT,argparse.Namespace(command='approve',plan=h),commit,q,collect=bound,confirm=confirm)
+  D._transaction(PRODUCT,argparse.Namespace(command='apply',plan=h),commit,q,collect=bound)
   r=read(q/(h+'.result.json'));P.need(r['status']=='manual-snapshot-complete','snapshot result')
-  row=dict(dataset_guid=owned['guid'],label=label,snapshot_guid=r['snapshot_guid'],created_utc=int(time.time()),receipt_sha256=P.digest(r),owned=True);J.snapshot_record(row,owned)
-  P.unique(safe_dir(dirs()/'snapshot-records'),P.digest(name+'@'+label)+'.json',row);return row
+  return register_snapshot(owned,label,r['snapshot_guid'],r,'snapshot',collect)
 def full_send(source,label,target,commit,confirm=input):
- own=owner(source);q=safe_dir(dirs()/'full-send')
  with P.locked(D.shared_lock_dir()):
-  R._transaction(argparse.Namespace(command='plan',source=source,label=label,target=target),commit,q)
+  own=owner(source);q=safe_dir(dirs()/'full-send');positive_snapshot(own,label)
+  def bound(dataset):
+   P.need(dataset==source,'different full-send source');state=native_owner(own);positive_snapshot(own,label,state);return state
+  R._transaction(argparse.Namespace(command='plan',source=source,label=label,target=target),commit,q,collect=bound)
   matches=[p for p in q.glob('*.replication.plan.json') if read(p).get('source')==source and read(p).get('target')==target and read(p).get('label')==label and not (q/(p.name.split('.')[0]+'.replication.consumed.json')).exists()]
   P.need(len(matches)==1,'ambiguous exact full-send plan');h=matches[0].name.split('.')[0]
-  R._transaction(argparse.Namespace(command='approve',plan=h),commit,q,confirm=confirm);R._transaction(argparse.Namespace(command='apply',plan=h),commit,q)
-  receipt=read(q/(h+'.replication.result.json'));P.need(receipt['status']=='full-send-complete','full send result')
-  row=register(target,receipt['target_guid'],own['pool_guid'],R.MAX_BYTES,P.digest(receipt));return dict(receipt=receipt,target=row)
+  R._transaction(argparse.Namespace(command='approve',plan=h),commit,q,collect=bound,confirm=confirm);R._transaction(argparse.Namespace(command='apply',plan=h),commit,q,collect=bound)
+  receipt=read(q/(h+'.replication.result.json'));P.need(receipt['status']=='full-send-complete','full send result');bound(source)
+  try:
+   row=register(target,receipt['target_guid'],own['pool_guid'],R.MAX_BYTES,receipt,'full-send-new-target');register_snapshot(row,label,receipt['snapshot_guid'],receipt,'full-send')
+  except BaseException:
+   P.unique(q,h+'.registration.result.json',dict(plan=h,status='ambiguous-owned-registration-do-not-retry-or-delete'));raise
+  P.unique(q,h+'.registration.result.json',dict(plan=h,status='owned-registration-complete',target=row));return dict(receipt=receipt,target=row)
 def incremental(source,target,base,next_label,commit,confirm=input,collect=D.collector):
- a=owner(source);b=owner(target);s=collect(source);g=s['dataset']['snapshots'].get(base);P.need(P.valid_guid(g),'source base missing')
- q=safe_dir(dirs()/'incremental');return L.incremental_transaction(q,commit,source,target,base,next_label,a['guid'],b['guid'],g,confirm=confirm,collect=collect)
+ with P.locked(D.shared_lock_dir()):
+  a=owner(source,collect);b=owner(target,collect)
+  def bound(dataset):
+   P.need(dataset==source,'different incremental source');s=native_owner(a,collect);positive_snapshot(a,base,s);positive_snapshot(a,next_label,s);return s
+  g=positive_snapshot(a,base,bound(source))['snapshot_guid']
+  def scopecheck():
+   native_owner_fast(a);native_owner_fast(b);P.need(positive_snapshot(a,base)['snapshot_guid']==positive_snapshot(b,base)['snapshot_guid']==g,'owned common base differs');positive_snapshot(a,next_label)
+  def target_scope(dataset):
+   P.need(dataset==target,'different incremental target');g2=native_owner_fast(b);positive_snapshot(b,base);return g2
+  q=safe_dir(dirs()/'incremental');receipt=L.incremental_transaction(q,commit,source,target,base,next_label,a['guid'],b['guid'],g,confirm=confirm,collect=bound,scopecheck=scopecheck,target_scope=target_scope,shared_locked=True)
+  try:scopecheck();register_snapshot(b,next_label,receipt['target_snapshot_guid'],receipt,'incremental',collect)
+  except BaseException:
+   P.unique(q,receipt['plan']+'.incremental.registration.json',dict(plan=receipt['plan'],status='ambiguous-owned-registration-do-not-retry-or-delete'));raise
+  P.unique(q,receipt['plan']+'.incremental.registration.json',dict(plan=receipt['plan'],status='owned-registration-complete'));return receipt
 def jobdir(job):return safe_dir(safe_dir(dirs()/'jobs')/J.validate(job))
 def calendar(job):
  J.validate(job);return [datetime.fromtimestamp(job['start_utc']+i*job['interval_seconds'],timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC') for i in range(job['max_runs']) if job['start_utc']+i*job['interval_seconds']<job['end_utc']]
