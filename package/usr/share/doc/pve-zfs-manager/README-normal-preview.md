@@ -1,4 +1,4 @@
-# pve-zfs-manager 1.2.3-rc3 · PRIVATE next cluster-scale read-only candidate
+# pve-zfs-manager 1.2.3-rc4 · read-only scale preview
 
 Project idea, requirements and leadership: Matthias Buse. OpenAI Codex and Tüftel assisted software development. Existing copyright, AGPL-3.0-only and third-party licenses remain; see LICENSE, copyright, THIRD_PARTY_NOTICES.md, NOTICE-SUPPLEMENT.md, PROVENANCE.md and NORMAL-CURRENT-SCOPE.md. This source descends the exact independently reviewed published read-only Preview commit; unavailable historical private ancestry is not invented.
 
@@ -6,20 +6,20 @@ Project idea, requirements and leadership: Matthias Buse. OpenAI Codex and Tüft
 
 Normal PVE 9.3.1 fresh package installation is inactive and read-only. `zfsm source-offer` and `zfsm capacity` expose local information; unavailable or not-configured is explicit. No cron jobs, PVE hooks or automatic timer are installed. Prior tagged-scratch manual writer entrypoints are disabled in this candidate and cannot inherit new extension authority.
 
-The separate `zfsm-local` entrypoint is wired for explicit local root owned-filesystem creation, snapshots, full send/receive to an absent same-pool target, verified same-lineage incremental receive, non-destructive restore-to-new and finite opt-in recurring local snapshot/incremental jobs. Each managed operation rebinds positive creation/snapshot receipt origin, exact dataset GUID, pool, local quota and native scheduler/storage scope. No forced receive, recursive destruction, remote/cluster/production guest operations or general legacy adoption. Retention planning is included but **automatic pruning is not enabled**; destructive in-place restore remains disabled. Optional explicit signed read-only GUI apply/revert is wired only for exact clean upstream PVE 9.3.1 files; fresh install never applies it automatically. The developer acceptance evidence and exact limits are documented separately in NEXT-LOCAL-OWNED-SCOPE.md.
+The Manager adds distinct bounded snapshot/capacity page GET routes with Sys.Audit and a manually triggered read-only page viewer. Legacy full-array remains explicitly limited to 10,000 rows. The new viewer is not automatically registered on install.
 
-A new independently signed extension release capability binds the complete exact source, artifact and final-review identity; without it the functional entrypoint blocks. Local administrator approval additionally binds each manual operation or finite recurring job. Extension capability is a separate exact signed release asset; it is never issued by the source or builder itself.
+The inherited `zfsm-local` implementation is dormant in this read-only scale preview. No newly signed local-write or GUI-activation extension capability is distributed for this candidate. Without an extension bound to the exact source/artifact/final-review identity, the functional entrypoint blocks. Do not reuse previous extension evidence. No automatic snapshot, pruning, replication, restore, scheduler, remote or cluster writer capability is being released here. The separately published functional preview retains its own exact tested scope.
 
 ## Source-first build
 
-`build.py --build <verified-evidence-directory> <private-output.deb>` verifies independent complete corresponding source, source availability, exact Git identity and canonical payload before building. `build.py --public <verified-evidence-directory>` promotes only independently reviewed exact artifact. No keys, URLs or approval manufactured. Normal package depends on no automatic snapshot engine; `zfsutils-linux` is optional and not bundled.
+The canonical `release_gate.py` is the explicit version-bound verification/promotion entry point. After independent source review, signed exact source manifest, public source availability and actual repeat build, run `python3 -B release_gate.py verify pve-zfs-manager 1.2.3-rc4 <verified-evidence-directory>`. Only after exact rendered binary practical acceptance and separate final review may `python3 -B release_gate.py public pve-zfs-manager 1.2.3-rc4 <verified-evidence-directory>` promote the reviewed bytes locally. This command does not upload anything. The historical build.py wrapper is not the final public-promotion entrypoint. No keys, URLs or evidence manufactured. Normal package depends on no automatic snapshot engine; zfsutils-linux is optional and not bundled.
 
 ## Lifecycle
 
 Fresh install only on supported clean PVE 9.3.1; broader upgrade/migration remains separately controlled. Existing legacy products require independently reviewed exact preimage/rollback planning. Configure/remove never delete user data, snapshots or replica chains, or enable automatic jobs. An active/transitioning/queued own local schedule blocks removal. Explicit future-stop requires exact timer and inactive service identity; in-flight work is never interrupted by stop.
 
-Source-first local-owned functional Preview, not an unrestricted production release. The published read-only Preview stays independently available and unchanged. New source/release and extension signatures, final exact binary acceptance and independent review remain prerequisites for public active functionality.
+Read-only scale preview, not an unrestricted production release or legacy in-place upgrade. Existing read-only and functional previews stay independently available and unchanged.
 
-Private successor: explicit retention planning/single-snapshot prune and non-destructive restore planning/verification are described in NEXT-RETENTION-RESTORE.md. No new public capability is issued.
+Inherited development scope: NEXT-RETENTION-RESTORE.md describes dormant successor work, not authorization for this preview.
 
-Private cluster-scale inventory and monitor freshness successor: see NEXT-CLUSTER-SCALE-READONLY.md.
+Cluster-scale inventory and monitor freshness preview: see NEXT-CLUSTER-SCALE-READONLY.md.

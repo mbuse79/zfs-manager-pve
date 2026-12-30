@@ -9,7 +9,7 @@ import source_offer as so
 import channels as ch
 need=so.need
 # Independent, reviewed trust roots, never supplied by a caller or the bundle.
-FINAL_KEY=b'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEARraLxYVOWKQNEFojqi3sbBo92l/TyBioRZ4JMOrIBSk=\n-----END PUBLIC KEY-----\n'
+FINAL_KEY=b'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAXTDXbOJMehLFOxIJX7q7S+kjc5EAK1Uta3yoeYygPls=\n-----END PUBLIC KEY-----\n'
 MAINTAINERS={'pve-zfs-manager': 'BuMaVory Project <bumavory@buse.rocks>', 'pve-zfs-replication-manager': 'BuMaVory Project <bumavory@buse.rocks>'}
 TOOLS=('source_offer.py','channels.py','release_gate.py','normal_payload.py','full_payload_check.py')
 def regular(p):
