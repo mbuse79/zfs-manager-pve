@@ -21,6 +21,26 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
         }());
         var zfsLocale = zfsLanguage.indexOf('de') === 0 ? 'de-DE' : 'en-US';
         var zfsTDe = {
+            "Legacy inventory refresh or action in progress. Try again after it completes.": "Legacy-Inventur oder Aktion läuft. Danach erneut versuchen.",
+            "Paged read-only inventory": "Seitenweise Nur-Lese-Inventur",
+            "Dataset subtree (optional)": "Dataset-Teilbaum (optional)",
+            "First snapshot page": "Erste Snapshot-Seite",
+            "First capacity page": "Erste Kapazitätsseite",
+            "Previous page": "Vorige Seite",
+            "Next page": "Nächste Seite",
+            "Load a page manually. Partial display only; no selection or deletion actions.": "Seite manuell laden. Nur Teilausschnitt; keine Auswahl oder Löschaktionen.",
+            "Filter changed. Load the first page.": "Filter geändert. Erste Seite laden.",
+            "Invalid exact dataset filter.": "Ungültiger exakter Datasetfilter.",
+            "Reading bounded page...": "Begrenzte Seite wird gelesen…",
+            "Inventory changed or unavailable. Load the first page.": "Inventar geändert oder nicht verfügbar. Erste Seite laden.",
+            "Partial page only — no action or selection": "Nur Teilausschnitt – keine Aktion oder Auswahl",
+            "Matching records": "Passende Einträge",
+            "All snapshots": "Alle Snapshots",
+            "Page offset": "Seitenoffset",
+            "Rows shown": "Angezeigte Zeilen",
+            "Snapshot used (bytes)": "Snapshot-Belegung (Byte)",
+            "Snapshot used is not a reclaim forecast.": "Snapshot-Belegung ist keine Freigabeprognose.",
+            "Full snapshot inventory unavailable. Use paged read-only inventory.": "Vollständiges Snapshot-Inventar nicht verfügbar. Seitenweise Nur-Lese-Inventur nutzen.",
             'Current': 'Aktuell',
             'Unreachable': 'Nicht erreichbar',
             'Package recovery required': 'Paketprüfung nötig',
@@ -510,6 +530,44 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
             'Automatic Snapshot Retention': 'Automatische Snapshot-Aufbewahrung',
             'Deletion and rollback require preview and confirmation.': 'Löschen und Zurücksetzen erst nach Vorschau und Bestätigung.',
 };
+        // BEGIN ZFSM BOUNDED READ-ONLY PAGE MODEL (manual, no marks or writes)
+        var zfsmPageModel = function (data, kind, request) {
+            var integer=function(v,min,max){return Number.isSafeInteger(v)&&v>=min&&v<=max;};
+            var token=function(v){return typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);};
+            var validName=function(v){return typeof v==='string'&&v.length>0&&v.length<=1024;};
+            if(!data||data.product!=='pve-zfs-manager'||data.mode!=='read-only-source-preview'||data.actions_performed!==false||
+                !data.availability||data.availability.status!=='available'||!integer(data.total_snapshots,0,200000)||
+                !request||!integer(request.offset,0,200000)||!integer(request.limit,1,200))return null;
+            var snap=kind==='snapshots';if(!snap&&kind!=='capacity')return null;
+            var body=snap?data.snapshot_page:data.capacity;
+            if(!body||body.actions_performed!==false||body.total_snapshots!==data.total_snapshots||
+               !body.page||!token(body.page.expected_sha256)||body.page.offset!==request.offset||
+               body.page.limit!==request.limit||!integer(body.page.total,0,200000)||request.offset>body.page.total)return null;
+            var bound=body.page.expected_sha256;
+            var identity=snap?body.inventory_sha256:body.capacity_view_sha256;
+            if(!token(identity)||((!snap||!request.dataset)&&identity!==bound)||(request.token&&request.token!==bound)||
+               (request.identity&&request.identity!==identity))return null;
+            if(snap&&(body.dataset_prefix!==(request.dataset||null)||body.matched_snapshots!==body.page.total||body.matched_snapshots>data.total_snapshots))return null;
+            if(!snap&&body.datasets_with_snapshots!==body.page.total)return null;
+            var rows=snap?body.snapshots:body.top_datasets;
+            if(!Array.isArray(rows)||rows.length!==Math.min(request.limit,body.page.total-request.offset))return null;
+            var next=request.offset+rows.length<body.page.total?request.offset+rows.length:null;
+            if(body.page.next_offset!==next)return null;
+            var seen=Object.create(null);
+            for(var i=0;i<rows.length;i++){
+                var r=rows[i];
+                if(!r||!validName(r.dataset))return null;
+                if(snap){
+                    if(!validName(r.snapshot)||typeof r.guid!=='string'||!/^[1-9][0-9]{0,19}$/.test(r.guid)||
+                       !integer(r.creation,0,Number.MAX_SAFE_INTEGER)||!integer(r.used,0,Number.MAX_SAFE_INTEGER)||
+                       (request.dataset&&r.dataset!==request.dataset&&r.dataset.indexOf(request.dataset+'/')!==0))return null;
+                }else if(!integer(r.snapshots,1,200000)||!integer(r.snapshot_used_bytes,0,Number.MAX_SAFE_INTEGER))return null;
+                var key=r.dataset+(snap?'@'+r.snapshot:'');if(Object.prototype.hasOwnProperty.call(seen,key))return null;seen[key]=1;
+            }
+            return {rows:rows,total:body.page.total,totalSnapshots:data.total_snapshots,offset:request.offset,limit:request.limit,
+                    next:next,previous:request.offset>0?Math.max(0,request.offset-request.limit):null,token:bound,identity:identity};
+        };
+        // END ZFSM BOUNDED READ-ONLY PAGE MODEL
         var zfsL = function (text) {
             if (zfsLanguage.indexOf('de') === 0) { return zfsTDe[text] || text; }
             // Our own English strings are canonical; only the German dictionary translates them.
@@ -1483,6 +1541,19 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                       ]
                     },
 
+                    // Independent manual page viewer. Never feeds partial rows into the
+                    // legacy tree/marks/guest actions or derives totals from one page.
+                    {xtype:'fieldset',itemId:'zfsm-bounded-pages',title:zfsL('Paged read-only inventory'),collapsible:true,collapsed:false,padding:'8 10',layout:'anchor',
+                     defaults:{anchor:'100%',margin:'0 0 6 0'},items:[
+                        {xtype:'textfield',itemId:'zfsm-page-dataset',fieldLabel:zfsL('Dataset subtree (optional)'),emptyText:'pool/data',maxLength:255},
+                        {xtype:'container',layout:'hbox',items:[
+                            {xtype:'button',itemId:'zfsm-page-snapshots',text:zfsL('First snapshot page'),handler:function(btn){var v=btn.up('#zfsmanager-readonly');if(v&&v.zfsmReadPage)v.zfsmReadPage('snapshots','first');}},
+                            {xtype:'button',itemId:'zfsm-page-capacity',text:zfsL('First capacity page'),margin:'0 0 0 6',handler:function(btn){var v=btn.up('#zfsmanager-readonly');if(v&&v.zfsmReadPage)v.zfsmReadPage('capacity','first');}},
+                            {xtype:'button',itemId:'zfsm-page-prev',text:zfsL('Previous page'),disabled:true,margin:'0 0 0 6',handler:function(btn){var v=btn.up('#zfsmanager-readonly');if(v&&v.zfsmReadPage)v.zfsmReadPage(null,'previous');}},
+                            {xtype:'button',itemId:'zfsm-page-next',text:zfsL('Next page'),disabled:true,margin:'0 0 0 6',handler:function(btn){var v=btn.up('#zfsmanager-readonly');if(v&&v.zfsmReadPage)v.zfsmReadPage(null,'next');}}
+                        ]},
+                        {xtype:'component',itemId:'zfsm-page-result',html:zfsL('Load a page manually. Partial display only; no selection or deletion actions.')}
+                    ]},
                     {xtype:'fieldset',itemId:'zfsm-snapshot-audit',title:zfsL('Snapshot usage by dataset – read only'),collapsible:true,collapsed:true,padding:'8 10',layout:'anchor',
                      defaults:{anchor:'100%',margin:'0 0 6 0'},items:[
                     { xtype: 'component', itemId: 'zfs-capacity-audit',
@@ -1809,9 +1880,77 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                             var item = view.down('#' + id);
                             if (item && !item.destroyed) { item.getStore().loadData(rows); }
                         };
+                        var pageState={busy:false,model:null,kind:null,dataset:'',serial:0};
+                        function pageButtons(){
+                            var b=view.down('#zfsm-page-prev'),n=view.down('#zfsm-page-next');
+                            if(b)b.setDisabled(pageState.busy||!pageState.model||pageState.model.previous===null);
+                            if(n)n.setDisabled(pageState.busy||!pageState.model||pageState.model.next===null);
+                            ['zfsm-page-snapshots','zfsm-page-capacity'].forEach(function(id){var x=view.down('#'+id);if(x)x.setDisabled(pageState.busy);});
+                        }
+                        function pageMessage(message){
+                            var c=view.down('#zfsm-page-result');if(c&&!c.destroyed)c.update(safe(zfsL(message)));
+                        }
+                        function clearPage(message){
+                            pageState.serial++;pageState.model=null;pageState.kind=null;pageState.busy=false;state.pagedBusy=false;pageButtons();pageMessage(message);
+                        }
+                        var filter=view.down('#zfsm-page-dataset');
+                        if(filter)filter.on('change',function(){
+                            // Invalidate displayed page/token synchronously on filter change.
+                            // The old request, if any, is allowed to finish, not replayed.
+                            pageState.serial++;pageState.model=null;pageState.kind=null;
+                            pageButtons();pageMessage('Filter changed. Load the first page.');
+                        });
+                        view.zfsmReadPage=function(kind,direction){
+                            if(view.destroyed||pageState.busy||!['first','next','previous'].includes(direction))return;
+                            if(state.refreshing||state.saving){pageMessage('Legacy inventory refresh or action in progress. Try again after it completes.');return;}
+                            var old=pageState.model;
+                            var dataset=direction==='first'&&kind==='snapshots'?String(filter&&filter.getValue()||'').trim():pageState.dataset;
+                            if(kind==='capacity')dataset='';
+                            if(direction!=='first'){
+                                if(!old||!pageState.kind||old[direction]===null)return;
+                                kind=pageState.kind;
+                            }
+                            if(kind!=='snapshots'&&kind!=='capacity')return;
+                            if(dataset&&(!/^[A-Za-z0-9_.:~/-]{1,255}$/.test(dataset)||dataset.split('/').some(function(x){return !x||x==='.'||x==='..';}))){
+                                clearPage('Invalid exact dataset filter.');return;
+                            }
+                            var request={offset:direction==='first'?0:old[direction],limit:50,
+                                         token:direction==='first'?null:old.token,identity:direction==='first'?null:old.identity,dataset:dataset};
+                            var params={offset:request.offset,limit:request.limit};
+                            if(request.token)params.expected_sha256=request.token;
+                            if(kind==='snapshots'&&dataset)params.dataset=dataset;
+                            var serial=++pageState.serial;pageState.busy=true;state.pagedBusy=true;pageState.model=null;pageButtons();pageMessage('Reading bounded page...');
+                            Proxmox.Utils.API2Request({url:'/nodes/'+encodeURIComponent(nodename)+'/zfsmanager-ro/normal-'+kind+'-page',
+                                method:'GET',params:params,timeout:40000,
+                                success:function(response){
+                                    if(view.destroyed)return;
+                                    if(serial!==pageState.serial){pageState.busy=false;state.pagedBusy=false;pageButtons();return;}
+                                    var data=response&&response.result&&response.result.data;
+                                    if(data&&data.product==='pve-zfs-manager'&&data.mode==='read-only-source-preview'&&data.actions_performed===false&&data.availability&&data.availability.status==='no-pools'&&data.total_snapshots===0){clearPage('No imported ZFS pools');return;}
+                                    var model=zfsmPageModel(data,kind,request);
+                                    if(!model){clearPage('Inventory changed or unavailable. Load the first page.');return;}
+                                    pageState.model=model;pageState.kind=kind;pageState.dataset=dataset;pageState.busy=false;state.pagedBusy=false;pageButtons();
+                                    var h='<div><b>'+safe(zfsL('Partial page only — no action or selection'))+'</b><br>'+
+                                        safe(zfsL('Matching records'))+': '+model.total+' · '+safe(zfsL('All snapshots'))+': '+model.totalSnapshots+'<br>'+
+                                        safe(zfsL('Page offset'))+': '+model.offset+' · '+safe(zfsL('Rows shown'))+': '+model.rows.length+'</div>';
+                                    h+='<table style="width:100%;border-collapse:collapse"><thead><tr><th>'+safe(zfsL('Dataset'))+'</th><th>'+
+                                        safe(zfsL(kind==='snapshots'?'Snapshot':'Snapshots'))+'</th><th>'+safe(zfsL('Snapshot used (bytes)'))+'</th></tr></thead><tbody>';
+                                    model.rows.forEach(function(r){h+='<tr><td>'+safe(r.dataset)+'</td><td>'+safe(kind==='snapshots'?r.snapshot:String(r.snapshots))+
+                                        '</td><td>'+safe(String(kind==='snapshots'?r.used:r.snapshot_used_bytes))+'</td></tr>';});
+                                    h+='</tbody></table><div>'+safe(zfsL('Snapshot used is not a reclaim forecast.'))+'</div>';
+                                    var c=view.down('#zfsm-page-result');if(c&&!c.destroyed)c.update(h);
+                                },
+                                failure:function(){
+                                    if(view.destroyed)return;
+                                    if(serial!==pageState.serial){pageState.busy=false;state.pagedBusy=false;pageButtons();return;}
+                                    clearPage('Inventory changed or unavailable. Load the first page.');
+                                }
+                            });
+                        };
                         var renderCapacity = function () {
                             var component=view.down('#zfs-capacity-audit');
                             if (!component || component.destroyed) {return;}
+                            if(!state.readySnapshots){component.update(safe(zfsL('Full snapshot inventory unavailable. Use paged read-only inventory.')));return;}
                             if(state.storageAvailability && state.storageAvailability.status!=='available'){component.update(Ext.String.htmlEncode(zfsL(state.storageAvailability.status==='no-pools'?'No imported ZFS pools':'ZFS inventory unavailable')));return;}
                             var audit=zfsmCapacityReport(state.pools,state.snapshots,state.retention,
                                 Math.floor(Date.now()/1000));
@@ -2691,7 +2830,7 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                             widget.update(html+'</div>');
                         };
                         view.zfsRefreshReadOnly = function () {
-                            if (view.destroyed || state.refreshing) { return; }
+                            if (view.destroyed || state.refreshing || state.pagedBusy) { return; }
                             state.refreshing = true;
                             var routes = [
                                 ['disks/list', 'disks'],
@@ -2815,6 +2954,7 @@ BLOCK = START + r'''        // This panel is added only to PVE.node.Config. No m
                                     },
                                 });
                                 function error(message) {
+                                    if(key==='snapshots'){state.readySnapshots=false;state.snapshots=[];view.zfsmBatchGuest={};view.zfsmBatchDataset={};view.zfsRenderTree();view.zfsRenderGuests();renderCapacity();renderRetention(state.retention);}
                                     if(key==='datasetAutoSnap'){state.datasetAutoSnap={};view.zfsRenderTree();}
                                     if(key==='updateStatus'){
                                         var updateButton=view.down('#zfsm-update-open');

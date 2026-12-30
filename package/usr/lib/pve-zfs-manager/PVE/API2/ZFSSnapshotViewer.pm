@@ -4,6 +4,7 @@ use strict;
 use warnings;
 use base qw(PVE::RESTHandler);
 use PVE::JSONSchema qw(get_standard_option);
+use PVE::INotify;
 
 # Base inventory endpoints are read-only; write actions are separately authorized and scoped.
 # Authenticated, node-scoped Proxmox API; no additional listener or port.
@@ -254,6 +255,75 @@ __PACKAGE__->register_method({
     returns => {type=>'object',additionalProperties=>0,properties=>{status=>{type=>'string'},reason=>{type=>'string'},actions_performed=>{type=>'integer'}}},
     code => sub { return _normal_storage_presence(); },
 });
+
+# Additional explicitly paged read-only endpoints. The legacy array API below
+# is unchanged and remains fail-closed at its original bound. No writer route
+# calls this helper or consumes a partial page.
+sub _normal_page_result {
+    my ($mode, $param) = @_;
+    die "Invalid read-only page mode\n" unless $mode eq 'snapshots' || $mode eq 'capacity';
+    die "Read-only page node mismatch\n" unless ($param->{node}//'') eq PVE::INotify::nodename();
+    my @cmd = ('/usr/bin/python3', '-IB', '/usr/lib/pve-zfs-manager/readonly_preview.py',
+               $mode, '--offset', ($param->{offset}//0), '--limit', ($param->{limit}//50));
+    push @cmd, ('--expected-sha256', $param->{expected_sha256}) if defined($param->{expected_sha256});
+    if (defined($param->{dataset})) {
+        die "Dataset filter only valid for snapshot pages\n" unless $mode eq 'snapshots';
+        push @cmd, ('--dataset-prefix', $param->{dataset});
+    }
+    my ($fh, $pid, $raw);
+    my $ok = eval {
+        local %ENV = (PATH=>'/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL=>'C');
+        local $SIG{ALRM} = sub { die "Read-only page timeout\n" };
+        alarm(35);
+        $pid = open($fh, '-|', @cmd) or die "Read-only page unavailable\n";
+        $raw = '';
+        while (1) {
+            my $chunk;
+            my $n = read($fh, $chunk, 8192);
+            die "Read-only page failed\n" unless defined($n);
+            last unless $n;
+            die "Read-only page response too large\n" if length($raw)+$n>2_000_000;
+            $raw .= $chunk;
+        }
+        close($fh) or die "Read-only page helper failed\n";
+        alarm(0);1;
+    };
+    my $err=$@;alarm(0);
+    if (!$ok) {
+        if (defined($fh) && defined(fileno($fh))) {
+            kill 'KILL',$pid if $pid;close($fh);
+        }
+        die $err;
+    }
+    my $data = eval { decode_json($raw) };
+    die "Read-only page response invalid\n" unless ref($data) eq 'HASH'
+        && ($data->{product}//'') eq 'pve-zfs-manager'
+        && ($data->{mode}//'') eq 'read-only-source-preview'
+        && JSON::PP::is_bool($data->{actions_performed}) && !$data->{actions_performed}
+        && ref($data->{availability}) eq 'HASH'
+        && ($data->{availability}->{status}//'') =~ /\A(?:available|no-pools|unavailable)\z/;
+    return $data;
+}
+
+for my $mode ('snapshots','capacity') {
+    my $props = {
+        node => get_standard_option('pve-node'),
+        offset => {type=>'integer',minimum=>0,maximum=>200000,optional=>1,default=>0},
+        limit => {type=>'integer',minimum=>1,maximum=>200,optional=>1,default=>50},
+        expected_sha256 => {type=>'string',minLength=>64,maxLength=>64,pattern=>'[a-f0-9]{64}',optional=>1},
+    };
+    $props->{dataset} = {type=>'string',minLength=>1,maxLength=>255,pattern=>'[A-Za-z0-9_.:~/-]+',optional=>1}
+        if $mode eq 'snapshots';
+    my $kind=$mode;
+    __PACKAGE__->register_method({
+        name=>"normal_${kind}_page",path=>"normal-${kind}-page",method=>'GET',proxyto=>'node',protected=>1,
+        permissions=>{check=>['perm','/nodes/{node}',['Sys.Audit']]},
+        description=>'Explicit bounded read-only page with inventory token. A partial page is never deletion evidence.',
+        parameters=>{additionalProperties=>0,properties=>$props},
+        returns=>{type=>'object',additionalProperties=>1},
+        code=>sub{my ($param)=@_;return _normal_page_result($kind,$param);},
+    });
+}
 
 __PACKAGE__->register_method({
     name => 'snapshots',

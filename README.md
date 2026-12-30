@@ -1,4 +1,4 @@
-# pve-zfs-manager 1.2.3-rc3 · PRIVATE next cluster-scale read-only candidate
+# pve-zfs-manager 1.2.3-rc4 · PRIVATE next cluster-scale read-only candidate
 
 Project idea, requirements and leadership: Matthias Buse. OpenAI Codex and Tüftel assisted software development. Existing copyright, AGPL-3.0-only and third-party licenses remain; see LICENSE, copyright, THIRD_PARTY_NOTICES.md, NOTICE-SUPPLEMENT.md, PROVENANCE.md and NORMAL-CURRENT-SCOPE.md. This source descends the exact independently reviewed published read-only Preview commit; unavailable historical private ancestry is not invented.
 
