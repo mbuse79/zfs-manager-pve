@@ -1,0 +1,10 @@
+#!/bin/sh
+if [ "$#" -ne 1 ]; then
+  echo 'Aufruf: pve-zfs-manager [--]check|install|status|repair|repair-force|reconcile|uninstall|rollback' >&2
+  exit 2
+fi
+case "$1" in
+  --check|--install|--status|--repair|--reconcile|--uninstall|--rollback)
+    exec python3 /usr/lib/pve-zfs-manager/universal.py "${1#--}" ;;
+  *) exec python3 /usr/lib/pve-zfs-manager/universal.py "$1" ;;
+esac

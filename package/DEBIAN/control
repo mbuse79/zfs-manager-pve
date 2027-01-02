@@ -1,0 +1,14 @@
+Package: pve-zfs-manager
+Version: 1.2.3-rc6
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: BuMaVory Project <bumavory@buse.rocks>
+Pre-Depends: python3 (>= 3.10)
+Depends: python3 (>= 3.10), perl, bash, util-linux, openssl, systemd, pve-manager (>= 9.0), pve-manager (<< 10~), zfsutils-linux, zfs-auto-snapshot
+Suggests: bumavory-zfs-inventory (= 0.2.0~rc1)
+Description: BuMaVory Proxmox VE ZFS Manager guarded preview
+ Integrated ZFS status and guarded snapshot management in the
+ Proxmox node UI at port 8006. Uses structural compatibility checks for supported PVE 9.x layouts.
+ This package patches known GUI/API hooks with guarded rollback.
+ Unofficial community software; validate independently before production use.

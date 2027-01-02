@@ -1,0 +1,3 @@
+#!/bin/sh
+if [ "${1-}" = suite-inventory ]; then shift; exec /usr/bin/python3 -IB /usr/lib/pve-zfs-manager/suite_inventory.py "$@"; fi
+exec python3 /usr/lib/pve-zfs-manager/zfsm_cli.py "$@"
